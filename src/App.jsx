@@ -15,6 +15,13 @@ function usePublicar(id, dados) {
 }
 const hojeISO = () => new Date().toISOString().slice(0, 10);
 const fmtData = (iso) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split("-").reverse().join("/") : iso || "");
+/* 0.5 → "0,5" */
+const dec = (n) => String(n).replace(".", ",");
+/* rebaixa a inicial para encaixar o rótulo na frase, sem estragar sigla (CCL, MEEM, BBRC...) */
+const minusc = (s) => {
+  const t = String(s ?? "");
+  return /^[A-ZÀ-Ý]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+};
 
 /* linha pontilhada de formulário, usada só na impressão */
 function Campo({ rot, valor, w = "180px" }) {
@@ -140,7 +147,7 @@ function Picker({ value, onChange, options = [0, 1, 2, 3, 4], labels }) {
             className={"min-w-[2.4rem] px-2 py-1.5 rounded-lg text-sm font-semibold border transition-colors " +
               (sel ? "bg-teal-600 border-teal-600 text-white shadow-sm"
                    : "bg-white border-slate-200 text-slate-600 hover:border-teal-400 hover:text-teal-700")}>
-            {o}
+            {dec(o)}
           </button>
         );
       })}
@@ -165,12 +172,12 @@ function ScoredItem({ label, bold, value, options = [0, 1, 2, 3, 4], desc, hint,
         )}
       </div>
       <Picker value={value} onChange={onChange} options={options} labels={desc} />
-      {meaning && <div className="text-xs text-teal-700 mt-1.5"><b>{value}</b> — {meaning}</div>}
+      {meaning && <div className="text-xs text-teal-700 mt-1.5"><b>{dec(value)}</b> — {meaning}</div>}
       {open && desc && (
         <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
           {options.map((o, i) => (
             <div key={o} className="text-xs text-slate-500 flex gap-2">
-              <span className="font-bold text-slate-600 w-7 shrink-0">{o}</span><span>{desc[i]}</span>
+              <span className="font-bold text-slate-600 w-7 shrink-0">{dec(o)}</span><span>{desc[i]}</span>
             </div>
           ))}
         </div>
@@ -335,13 +342,13 @@ function MEEM() {
   const notaRes = corte === null
     ? (total < 24 ? "Abaixo do corte clássico (24) — escolha a escolaridade para o corte específico"
                   : "Acima do corte clássico (24) — escolha a escolaridade para o corte específico")
-    : `${abaixo ? "Abaixo" : "Dentro"} do esperado para ${meemCutoffs[escIdx][0].toLowerCase()} (corte ${corte})`;
+    : `${abaixo ? "Abaixo" : "Dentro"} do esperado para ${minusc(meemCutoffs[escIdx][0])} (corte ${corte})`;
 
   const text = `MEEM (Mini-Exame do Estado Mental): ${total}/30. ` +
-    meemSections.map((s) => `${s.title.toLowerCase()} ${score(s)}/${lenOf(s)}`).join(", ") + ". " +
+    meemSections.map((s) => `${minusc(s.title)} ${score(s)}/${lenOf(s)}`).join(", ") + ". " +
     `Em atenção e cálculo valeu a ${acTarefa}` +
     (mundoOn || acMundo > 0 ? ` (subtração ${acSub}/5, MUNDO ${acMundo}/5). ` : ". ") +
-    (corte === null ? "" : `Escolaridade ${meemCutoffs[escIdx][0].toLowerCase()}, corte ${corte}: ${abaixo ? "abaixo" : "dentro"} do esperado.`);
+    (corte === null ? "" : `Escolaridade ${minusc(meemCutoffs[escIdx][0])}, corte ${corte}: ${abaixo ? "abaixo" : "dentro"} do esperado.`);
 
   /* só entra no relatório se foi de fato aplicada — abrir a aba não basta */
   const tocado = escIdx !== null || Object.values(checked).some(Boolean);
@@ -501,8 +508,8 @@ function MEEM() {
       <p className="mt-2 text-[10px]">
         <b>Interpretação:</b> {corte === null
           ? `${total}/30. Corte clássico 24 — escolaridade não informada.`
-          : `${total}/30, ${abaixo ? "abaixo" : "dentro"} do esperado para escolaridade ${meemCutoffs[escIdx][0].toLowerCase()} (corte ${corte}).`}
-        {" "}Cortes por escolaridade (Brucki et al., 2003): {meemCutoffs.map(([e, c]) => `${e.toLowerCase()} ${c}`).join(" · ")}.
+          : `${total}/30, ${abaixo ? "abaixo" : "dentro"} do esperado para escolaridade ${minusc(meemCutoffs[escIdx][0])} (corte ${corte}).`}
+        {" "}Cortes por escolaridade (Brucki et al., 2003): {meemCutoffs.map(([e, c]) => `${minusc(e)} ${c}`).join(" · ")}.
       </p>
       <FichaRodape />
     </div>
@@ -565,7 +572,7 @@ function UPDRS() {
   const set = (k, v) => setS((p) => ({ ...p, [k]: v }));
   const g = (k) => s[k] ?? 0;
   const total = updrsItems.reduce((a, it) => a + g(it.key), 0);
-  const pct = ((total / 108) * 100).toFixed(2).replace(".", ",");
+  const pct = dec(((total / 108) * 100).toFixed(2));
   const dysSum = g("dys_dur") + g("dys_incap") + g("dys_dor");
   const dysText = dysSum === 0
     ? `Não há discinesias (duração: ${g("dys_dur")}, incapacidade: ${g("dys_incap")}, dor: ${g("dys_dor")}).`
@@ -691,8 +698,8 @@ function CDR() {
   const global = globalCDR(s.mem, sec);
   const sob = cdrBoxes.reduce((a, b) => a + s[b.key], 0);
   const [label, tone] = cdrInterp[global] || ["—", "slate"];
-  const text = `CDR (Clinical Dementia Rating): CDR Global ${global} — ${label}. Soma das caixas (CDR-SOB) ${sob}/18. ` +
-    cdrBoxes.map((b) => `${b.label.toLowerCase()} ${s[b.key]}`).join(", ") + ".";
+  const text = `CDR (Clinical Dementia Rating): CDR Global ${dec(global)} — ${label}. Soma das caixas (CDR-SOB) ${dec(sob)}/18. ` +
+    cdrBoxes.map((b) => `${minusc(b.label)} ${dec(s[b.key])}`).join(", ") + ".";
 
   usePublicar("cdr", !tocado ? null : { global, label, sob, dominios: cdrBoxes.map((b) => [b.label, s[b.key]]) });
 
@@ -700,8 +707,8 @@ function CDR() {
     <>
     <div className="space-y-4 print:hidden">
       <div className="grid grid-cols-2 gap-3">
-        <ResultBar title="CDR Global" value={`${global}`} tone={tone} note={label} compact />
-        <ResultBar title="CDR-SOB" value={`${sob}`} suffix="/18" tone="slate" note="Soma das caixas" compact />
+        <ResultBar title="CDR Global" value={dec(global)} tone={tone} note={label} compact />
+        <ResultBar title="CDR-SOB" value={dec(sob)} suffix="/18" tone="slate" note="Soma das caixas" compact />
       </div>
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
         <p className="font-semibold text-slate-700 mb-1">Escala geral:</p>
@@ -729,13 +736,13 @@ function CDR() {
     {/* ficha para impressão / PDF */}
     <div className="hidden print:block text-black">
       <FichaCabecalho titulo="Escala CDR (Clinical Dementia Rating)"
-        extra={<div><Campo rot="Escore final categórico" valor={`CDR ${String(global).replace(".", ",")} — ${label}`} w="230px" /></div>} />
+        extra={<div><Campo rot="Escore final categórico" valor={`CDR ${dec(global)} — ${label}`} w="230px" /></div>} />
       <table className="w-full border-collapse text-[10px]">
         <thead>
           <tr>
             <th className="border border-black px-1 py-1 text-left w-36">Domínio</th>
             {[0, 0.5, 1, 2, 3].map((n) => (
-              <th key={n} className="border border-black px-1 py-1 text-center">CDR {String(n).replace(".", ",")}</th>
+              <th key={n} className="border border-black px-1 py-1 text-center">CDR {dec(n)}</th>
             ))}
           </tr>
         </thead>
@@ -758,10 +765,10 @@ function CDR() {
         </tbody>
       </table>
       <p className="mt-3 text-[11px]">
-        <b>CDR Global:</b> {String(global).replace(".", ",")} — {label}. <b>Soma das caixas (CDR-SOB):</b> {String(sob).replace(".", ",")}/18.
+        <b>CDR Global:</b> {dec(global)} — {label}. <b>Soma das caixas (CDR-SOB):</b> {dec(sob)}/18.
       </p>
       <p className="mt-1 text-[10px]">
-        Pontuação por domínio: {cdrBoxes.map((b) => `${b.label.toLowerCase()} ${String(s[b.key]).replace(".", ",")}`).join(", ")}.
+        Pontuação por domínio: {cdrBoxes.map((b) => `${minusc(b.label)} ${dec(s[b.key])}`).join(", ")}.
         CDR global pelo algoritmo da Washington University.
       </p>
       <FichaRodape />
@@ -788,7 +795,7 @@ function MGADL() {
   const set = (k, v) => setS((p) => ({ ...p, [k]: v }));
   const total = mgadl.reduce((a, d) => a + s[d.key], 0);
   const tone = total <= 3 ? "teal" : total <= 8 ? "amber" : "red";
-  const text = `MG-ADL (Miastenia Gravis): ${total}/24. ` + mgadl.map((d) => `${d.label.toLowerCase()} ${s[d.key]}`).join(", ") + ".";
+  const text = `MG-ADL (Miastenia Gravis): ${total}/24. ` + mgadl.map((d) => `${minusc(d.label)} ${s[d.key]}`).join(", ") + ".";
   return (
     <div className="space-y-4">
       <ResultBar title="Pontuação total" value={`${total}`} suffix="/24" tone={tone} note="Maior = pior. Redução ≥ 2 pontos costuma ser clinicamente relevante." />
@@ -859,7 +866,7 @@ function Migraine() {
 
   /* escore 4D — alimentado pelos dados das seções abaixo */
   const d = fourD(p.enx, p.doses, score, nrs);
-  const sc = d.score.toFixed(1).replace(".", ",");
+  const sc = dec(d.score.toFixed(1));
   const dims = [
     ["Dias de enxaqueca (MMD)", p.enx, "dias/mês", d.u[0]],
     ["Medicação aguda (MAM)", p.doses, "doses/mês", d.u[1]],
@@ -870,10 +877,10 @@ function Migraine() {
   const delta = isNaN(prevN) ? null : d.score - Math.max(0, Math.min(100, prevN));
   const absD = delta === null ? 0 : Math.abs(delta);
   const mag = absD >= 12 ? "grande" : absD >= 7.5 ? "médio" : absD >= 3 ? "pequeno" : "não relevante";
-  let fourDText = `Escore 4D de enxaqueca: ${sc}/100 — ${d.label.toLowerCase()}. Dias de enxaqueca/mês ${p.enx}, doses de medicação aguda/mês ${p.doses}, MIDAS ${score}, intensidade da pior crise (NRS) ${nrs}/10.`;
+  let fourDText = `Escore 4D de enxaqueca: ${sc}/100 — ${minusc(d.label)}. Dias de enxaqueca/mês ${p.enx}, doses de medicação aguda/mês ${p.doses}, MIDAS ${score}, intensidade da pior crise (NRS) ${nrs}/10.`;
   if (delta !== null) {
     const dir = delta < 0 ? "melhora" : delta > 0 ? "piora" : "sem variação";
-    fourDText += ` Em relação à avaliação anterior (${prev.trim()}): ${dir} de ${absD.toFixed(1).replace(".", ",")} ponto(s) — tamanho de efeito ${mag}.`;
+    fourDText += ` Em relação à avaliação anterior (${prev.trim()}): ${dir} de ${dec(absD.toFixed(1))} ponto(s) — tamanho de efeito ${mag}.`;
   }
 
   return (
@@ -891,7 +898,7 @@ function Migraine() {
                 <span className="text-slate-600 flex-1 min-w-0">{l}</span>
                 <span className="text-slate-400 whitespace-nowrap">{v} {un}</span>
                 <span className={"font-semibold tabular-nums w-14 text-right " + (uu < 0 ? "text-red-600" : "text-teal-700")}>
-                  {uu.toFixed(1).replace(".", ",")}
+                  {dec(uu.toFixed(1))}
                 </span>
               </div>
             ))}
@@ -914,7 +921,7 @@ function Migraine() {
         </div>
         {delta !== null && (
           <div className={"rounded-xl border p-3 text-xs " + (delta < 0 ? "border-teal-200 bg-teal-50 text-teal-800" : delta > 0 ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-slate-50 text-slate-600")}>
-            <b>{delta < 0 ? "Melhora" : delta > 0 ? "Piora" : "Sem variação"}</b> de {absD.toFixed(1).replace(".", ",")} ponto(s) — tamanho de efeito <b>{mag}</b>.
+            <b>{delta < 0 ? "Melhora" : delta > 0 ? "Piora" : "Sem variação"}</b> de {dec(absD.toFixed(1))} ponto(s) — tamanho de efeito <b>{mag}</b>.
             <div className="mt-1 opacity-80">Referência (DP = 15): ≥ 3 pequeno · ≥ 7,5 médio · ≥ 12 grande.</div>
           </div>
         )}
@@ -1008,10 +1015,10 @@ function PHQ9() {
   const total = s.reduce((a, b) => a + b, 0);
   const [sev, tone] = phq9Severity(total);
   const q9 = s[8] > 0;
-  const text = `PHQ-9 (depressão): ${total}/27 — gravidade ${sev.toLowerCase()}. Item 9 (ideação): ${s[8]}.`;
+  const text = `PHQ-9 (depressão): ${total}/27 — gravidade ${minusc(sev)}. Item 9 (ideação): ${s[8]}.`;
   return (
     <div className="space-y-4">
-      <ResultBar title="Pontuação" value={`${total}`} suffix="/27" tone={tone} note={`Depressão — gravidade ${sev.toLowerCase()}`} />
+      <ResultBar title="Pontuação" value={`${total}`} suffix="/27" tone={tone} note={`Depressão — gravidade ${minusc(sev)}`} />
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
         <p>Nas últimas 2 semanas, com que frequência cada problema o(a) incomodou? Faixas: 0–4 mínima · 5–9 leve · 10–14 moderada · 15–19 moderadamente grave · 20–27 grave.</p>
       </div>
@@ -1053,10 +1060,10 @@ function GAD7() {
   const set = (i, v) => setS((p) => p.map((x, j) => (j === i ? v : x)));
   const total = s.reduce((a, b) => a + b, 0);
   const [sev, tone] = gad7Severity(total);
-  const text = `GAD-7 (ansiedade): ${total}/21 — gravidade ${sev.toLowerCase()}.`;
+  const text = `GAD-7 (ansiedade): ${total}/21 — gravidade ${minusc(sev)}.`;
   return (
     <div className="space-y-4">
-      <ResultBar title="Pontuação" value={`${total}`} suffix="/21" tone={tone} note={`Ansiedade — gravidade ${sev.toLowerCase()}`} />
+      <ResultBar title="Pontuação" value={`${total}`} suffix="/21" tone={tone} note={`Ansiedade — gravidade ${minusc(sev)}`} />
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
         <p>Nas últimas 2 semanas, com que frequência cada problema o(a) incomodou? Faixas: 0–4 mínima · 5–9 leve · 10–14 moderada · 15–21 grave.</p>
       </div>
@@ -1099,7 +1106,7 @@ function GDS15() {
   if (total <= 4) { sev = "Sem depressão"; tone = "teal"; }
   else if (total <= 9) { sev = "Depressão leve a moderada"; tone = "amber"; }
   else { sev = "Depressão grave"; tone = "red"; }
-  const text = `GDS-15 (escala de depressão geriátrica): ${total}/15 — ${sev.toLowerCase()}.`;
+  const text = `GDS-15 (escala de depressão geriátrica): ${total}/15 — ${minusc(sev)}.`;
   return (
     <div className="space-y-4">
       <ResultBar title="Pontuação" value={`${total}`} suffix="/15" tone={tone} note={sev} />
@@ -1282,7 +1289,7 @@ function Fibro() {
   const acrText = `Critérios ACR 2016 para fibromialgia: ${met ? "preenchidos" : "não preenchidos"}. ` +
     `WPI ${wpi}/19, SSS ${sssScore}/12, ${regions}/5 regiões com dor, sintomas por ≥ 3 meses: ${tres ? "sim" : "não"}. ` +
     `Critério 1 (WPI ≥ 7 e SSS ≥ 5, ou WPI 4–6 e SSS ≥ 9): ${c1 ? "sim" : "não"}; critério 2 (dor em 4 de 5 regiões): ${c2 ? "sim" : "não"}. ` +
-    `Escore de distresse polissintomático (WPI + SSS): ${psd}/31 — ${psdLabel.toLowerCase()}.`;
+    `Escore de distresse polissintomático (WPI + SSS): ${psd}/31 — ${minusc(psdLabel)}.`;
 
   return (
     <div className="space-y-5">
@@ -1595,11 +1602,11 @@ function BBRC() {
   });
 
   const mostra = (v, uni) => (v === null ? "não aplicado" : `${v}${uni}`);
-  const text = `BBRC (Bateria Breve de Rastreio Cognitivo) — escolaridade: ${bbrcEsc[esc].lab.toLowerCase()}. ` +
+  const text = `BBRC (Bateria Breve de Rastreio Cognitivo) — escolaridade: ${minusc(bbrcEsc[esc].lab)}. ` +
     `Percepção visual ${mostra(perc, "/10")}, nomeação ${mostra(nom, "/10")}, ` +
-    subs.map((x) => `${x.lab.toLowerCase()} ${mostra(x.v, x.uni)}`).join(", ") +
+    subs.map((x) => `${minusc(x.lab)} ${mostra(x.v, x.uni)}`).join(", ") +
     (aplicada("rec") ? ` (${recBruto} alvos − ${intr} intrusões)` : "") +
-    `. Subtestes alterados: ${alterados} de 7${faltam ? ` (${faltam} ainda não aplicado(s))` : ""} — ${interp.toLowerCase()}. ` +
+    `. Subtestes alterados: ${alterados} de 7${faltam ? ` (${faltam} ainda não aplicado(s))` : ""} — ${minusc(interp)}. ` +
     `Interpretação: ${laudo.join(" ")}`;
 
   const zerar = () => {
@@ -1876,29 +1883,31 @@ function montarRelatorio(p, d) {
   if (d.meem) {
     const m = d.meem;
     let t = `Mini-Exame do Estado Mental (MEEM): ${m.total}/30 pontos.`;
-    if (m.corte !== null) t += ` Escolaridade ${m.escolaridade.toLowerCase()} (corte ${m.corte}): ${m.abaixo ? "abaixo" : "dentro"} do esperado.`;
+    if (m.corte !== null) t += ` Escolaridade ${minusc(m.escolaridade)} (corte ${m.corte}): ${m.abaixo ? "abaixo" : "dentro"} do esperado.`;
     else t += " Escolaridade não informada; corte clássico 24.";
-    t += ` Por domínio: ${m.dominios.map(([n, v, mx]) => `${n.toLowerCase()} ${v}/${mx}`).join(", ")}.`;
+    t += ` Por domínio: ${m.dominios.map(([n, v, mx]) => `${minusc(n)} ${v}/${mx}`).join(", ")}.`;
     if (m.usouMundo) t += ` Em atenção e cálculo valeu a ${m.acTarefa} (subtração ${m.acSub}/5, MUNDO ${m.acMundo}/5).`;
     achados.push(t);
   }
 
   if (d.bbrc) {
     const b = d.bbrc;
-    let t = `Bateria Breve de Rastreio Cognitivo (BBRC), escolaridade ${b.escolaridade.toLowerCase()}: ` +
-      `${b.alterados} de 7 subtestes alterados${b.faltam ? ` (${b.faltam} não aplicado(s))` : ""} — ${b.interp.toLowerCase()}.`;
+    let t = `Bateria Breve de Rastreio Cognitivo (BBRC), escolaridade ${minusc(b.escolaridade)}: ` +
+      `${b.alterados} de 7 subtestes alterados${b.faltam ? ` (${b.faltam} não aplicado(s))` : ""} — ${minusc(b.interp)}.`;
     const aplicados = b.subs.filter((x) => x[4]);
-    if (aplicados.length) t += ` ${aplicados.map(([n, v, u]) => `${n.toLowerCase()} ${v}${u}`).join(", ")}.`;
+    if (aplicados.length) t += ` Por subteste: ${aplicados.map(([n, v, u]) => `${minusc(n)} ${v}${u}`).join(", ")}.`;
     achados.push(t);
-    if (b.laudo?.length > 1) achados.push(b.laudo.slice(1, -1).join(" "));
+    /* o laudo da BBRC entra sem a 1a frase (já resumida acima) e sem a última (vira a Observação) */
+    const meio = (b.laudo || []).slice(1, -1).join(" ");
+    if (meio) achados.push(meio);
   }
 
   if (d.cdr) {
     const c = d.cdr;
     achados.push(
-      `Clinical Dementia Rating (CDR): CDR global ${String(c.global).replace(".", ",")} — ${c.label.toLowerCase()}. ` +
-      `Soma das caixas (CDR-SOB) ${String(c.sob).replace(".", ",")}/18. ` +
-      `Por domínio: ${c.dominios.map(([n, v]) => `${n.toLowerCase()} ${String(v).replace(".", ",")}`).join(", ")}.`
+      `Clinical Dementia Rating (CDR): CDR global ${dec(c.global)} — ${minusc(c.label)}. ` +
+      `Soma das caixas (CDR-SOB) ${dec(c.sob)}/18. ` +
+      `Por domínio: ${c.dominios.map(([n, v]) => `${minusc(n)} ${dec(v)}`).join(", ")}.`
     );
   }
 
@@ -1913,7 +1922,7 @@ function montarRelatorio(p, d) {
   if (cdrG !== undefined) {
     if (cdrG === 0) s.push("O CDR não caracterizou síndrome demencial no momento da avaliação.");
     else if (cdrG === 0.5) s.push("O CDR situa o quadro em demência questionável / comprometimento cognitivo leve.");
-    else s.push(`O CDR caracteriza ${d.cdr.label.toLowerCase()}, com repercussão funcional já documentável pela entrevista.`);
+    else s.push(`O CDR caracteriza ${minusc(d.cdr.label)}, com repercussão funcional já documentável pela entrevista.`);
   }
   if (meemAlt && bbrcAlt) s.push("MEEM e BBRC são concordantes em apontar desempenho abaixo do esperado para a escolaridade.");
   else if (meemAlt) s.push("O MEEM ficou abaixo do corte para a escolaridade informada.");
