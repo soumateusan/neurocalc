@@ -1,8 +1,18 @@
-import React, { useState, Fragment, createContext, useContext } from "react";
-import { Brain, Activity, ClipboardList, Stethoscope, Zap, HeartPulse, CloudRain, Users, Flame, Images, Timer, User, Printer, Copy, Check, RotateCcw, Info, AlertTriangle } from "lucide-react";
+import React, { useState, useEffect, useCallback, Fragment, createContext, useContext } from "react";
+import { Brain, Activity, ClipboardList, Stethoscope, Zap, HeartPulse, CloudRain, Users, Flame, Images, Timer, User, Printer, FileText, Copy, Check, RotateCcw, Info, AlertTriangle } from "lucide-react";
 
 /* ---------- identificação do paciente, compartilhada entre as abas ---------- */
 const PacienteCtx = createContext({ nome: "", idade: "", data: "" });
+
+/* ---------- cada escala publica seu resultado para o relatório consolidado ----------
+   A aba ativa é a única montada, então o que foi publicado fica guardado no App. */
+const RelatorioCtx = createContext(() => {});
+const DadosCtx = createContext({});
+function usePublicar(id, dados) {
+  const publicar = useContext(RelatorioCtx);
+  const chave = JSON.stringify(dados);
+  useEffect(() => { publicar(id, JSON.parse(chave)); }, [id, chave, publicar]);
+}
 const hojeISO = () => new Date().toISOString().slice(0, 10);
 const fmtData = (iso) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split("-").reverse().join("/") : iso || "");
 
@@ -332,6 +342,13 @@ function MEEM() {
     `Em atenção e cálculo valeu a ${acTarefa}` +
     (mundoOn || acMundo > 0 ? ` (subtração ${acSub}/5, MUNDO ${acMundo}/5). ` : ". ") +
     (corte === null ? "" : `Escolaridade ${meemCutoffs[escIdx][0].toLowerCase()}, corte ${corte}: ${abaixo ? "abaixo" : "dentro"} do esperado.`);
+
+  usePublicar("meem", {
+    total, corte, abaixo,
+    escolaridade: escIdx === null ? null : meemCutoffs[escIdx][0],
+    dominios: meemSections.map((s) => [s.title, score(s), lenOf(s)]),
+    acTarefa, acSub, acMundo, usouMundo: mundoOn || acMundo > 0,
+  });
 
   return (
     <>
@@ -671,6 +688,9 @@ function CDR() {
   const [label, tone] = cdrInterp[global] || ["—", "slate"];
   const text = `CDR (Clinical Dementia Rating): CDR Global ${global} — ${label}. Soma das caixas (CDR-SOB) ${sob}/18. ` +
     cdrBoxes.map((b) => `${b.label.toLowerCase()} ${s[b.key]}`).join(", ") + ".";
+
+  usePublicar("cdr", { global, label, sob, dominios: cdrBoxes.map((b) => [b.label, s[b.key]]) });
+
   return (
     <>
     <div className="space-y-4 print:hidden">
@@ -1583,6 +1603,12 @@ function BBRC() {
     setRel(null); setRelItens({}); setRelFeito(false);
   };
 
+  usePublicar("bbrc", {
+    alterados, faltam, interp, laudo,
+    escolaridade: bbrcEsc[esc].lab, fluCut,
+    subs: subs.map((x) => [x.lab, x.v, x.uni, x.alt, x.resp]),
+  });
+
   return (
     <div className="space-y-5">
       <ResultBar title="Subtestes alterados" value={`${alterados}`} suffix="/7" tone={tone}
@@ -1831,8 +1857,149 @@ function BBRC() {
   );
 }
 
+/* ================= RELATÓRIO CONSOLIDADO =================
+   Monta um texto único a partir das escalas preenchidas na sessão.
+   Tudo por regra: o mesmo preenchimento gera sempre o mesmo texto. */
+function montarRelatorio(p, d) {
+  const sec = [];
+  const nome = p.nome?.trim() || "Paciente não identificado";
+  const ident = [nome, p.idade ? `${p.idade} anos` : null].filter(Boolean).join(", ");
+  sec.push(["Identificação", `${ident}.${p.data ? ` Avaliação em ${fmtData(p.data)}.` : ""}`]);
+
+  const achados = [];
+
+  if (d.meem) {
+    const m = d.meem;
+    let t = `Mini-Exame do Estado Mental (MEEM): ${m.total}/30 pontos.`;
+    if (m.corte !== null) t += ` Escolaridade ${m.escolaridade.toLowerCase()} (corte ${m.corte}): ${m.abaixo ? "abaixo" : "dentro"} do esperado.`;
+    else t += " Escolaridade não informada; corte clássico 24.";
+    t += ` Por domínio: ${m.dominios.map(([n, v, mx]) => `${n.toLowerCase()} ${v}/${mx}`).join(", ")}.`;
+    if (m.usouMundo) t += ` Em atenção e cálculo valeu a ${m.acTarefa} (subtração ${m.acSub}/5, MUNDO ${m.acMundo}/5).`;
+    achados.push(t);
+  }
+
+  if (d.bbrc) {
+    const b = d.bbrc;
+    let t = `Bateria Breve de Rastreio Cognitivo (BBRC), escolaridade ${b.escolaridade.toLowerCase()}: ` +
+      `${b.alterados} de 7 subtestes alterados${b.faltam ? ` (${b.faltam} não aplicado(s))` : ""} — ${b.interp.toLowerCase()}.`;
+    const aplicados = b.subs.filter((x) => x[4]);
+    if (aplicados.length) t += ` ${aplicados.map(([n, v, u]) => `${n.toLowerCase()} ${v}${u}`).join(", ")}.`;
+    achados.push(t);
+    if (b.laudo?.length > 1) achados.push(b.laudo.slice(1, -1).join(" "));
+  }
+
+  if (d.cdr) {
+    const c = d.cdr;
+    achados.push(
+      `Clinical Dementia Rating (CDR): CDR global ${String(c.global).replace(".", ",")} — ${c.label.toLowerCase()}. ` +
+      `Soma das caixas (CDR-SOB) ${String(c.sob).replace(".", ",")}/18. ` +
+      `Por domínio: ${c.dominios.map(([n, v]) => `${n.toLowerCase()} ${String(v).replace(".", ",")}`).join(", ")}.`
+    );
+  }
+
+  if (achados.length) sec.push(["Instrumentos aplicados", achados.join("\n\n")]);
+
+  /* síntese: cruza o que foi preenchido */
+  const s = [];
+  const cdrG = d.cdr?.global;
+  const meemAlt = d.meem && d.meem.total > 0 && d.meem.abaixo;
+  const bbrcAlt = d.bbrc && d.bbrc.alterados > 0;
+
+  if (cdrG !== undefined) {
+    if (cdrG === 0) s.push("O CDR não caracterizou síndrome demencial no momento da avaliação.");
+    else if (cdrG === 0.5) s.push("O CDR situa o quadro em demência questionável / comprometimento cognitivo leve.");
+    else s.push(`O CDR caracteriza ${d.cdr.label.toLowerCase()}, com repercussão funcional já documentável pela entrevista.`);
+  }
+  if (meemAlt && bbrcAlt) s.push("MEEM e BBRC são concordantes em apontar desempenho abaixo do esperado para a escolaridade.");
+  else if (meemAlt) s.push("O MEEM ficou abaixo do corte para a escolaridade informada.");
+  else if (bbrcAlt) s.push("A BBRC mostrou subtestes alterados.");
+
+  /* discordâncias entre instrumentos são informação clínica, não erro */
+  if (d.meem && d.cdr && !d.meem.abaixo && cdrG >= 1)
+    s.push("O MEEM ficou dentro do esperado apesar de CDR ≥ 1: o MEEM perde sensibilidade em escolaridade alta, e a discrepância reforça o peso da avaliação funcional.");
+  if (d.meem && d.cdr && d.meem.abaixo && cdrG === 0)
+    s.push("O MEEM ficou abaixo do corte sem repercussão funcional no CDR: considerar baixa escolaridade, déficit sensorial, humor ou outras causas de baixo desempenho no teste.");
+  if (d.bbrc && d.bbrc.laudo?.length) {
+    const arm = d.bbrc.laudo.find((f) => f.includes("armazenamento") || f.includes("recuperação espontânea"));
+    if (arm) s.push(arm);
+  }
+  if (s.length) sec.push(["Síntese", s.join(" ")]);
+
+  sec.push(["Observação",
+    "Os instrumentos acima são de rastreio e não fecham diagnóstico isoladamente. " +
+    "A interpretação deve ser integrada à história clínica, à funcionalidade relatada pelo acompanhante e ao restante do exame neurológico."]);
+  return sec;
+}
+
+const relatEscalas = [["meem", "MEEM"], ["bbrc", "BBRC"], ["cdr", "CDR"]];
+
+function Relatorio() {
+  const p = useContext(PacienteCtx);
+  const d = useContext(DadosCtx);
+  const [ok, fire] = useCopyOk();
+  const sec = montarRelatorio(p, d);
+  const preenchidas = relatEscalas.filter(([k]) => d[k]);
+  const texto = "RELATÓRIO DE AVALIAÇÃO COGNITIVA\n\n" +
+    sec.map(([t, c]) => `${t.toUpperCase()}\n${c}`).join("\n\n");
+
+  return (
+    <>
+    <div className="space-y-4 print:hidden">
+      <ResultBar title="Escalas no relatório" value={`${preenchidas.length}`} suffix={`/${relatEscalas.length}`}
+        tone={preenchidas.length ? "teal" : "slate"}
+        note={preenchidas.length ? preenchidas.map(([, n]) => n).join(" · ") : "Preencha MEEM, BBRC ou CDR para montar o relatório"} />
+
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+        O relatório junta o que você preencheu nesta sessão e escreve um texto único, pronto para colar no prontuário,
+        no relatório do ambulatório ou nos formulários do DOSUS. É gerado por regras, aqui no navegador: o mesmo
+        preenchimento produz sempre o mesmo texto, e nada é enviado para fora.
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        {relatEscalas.map(([k, n]) => (
+          <div key={k} className={"rounded-lg border px-2 py-2 text-center " + (d[k] ? "border-teal-300 bg-teal-50" : "border-slate-200 bg-white")}>
+            <div className={"text-sm font-bold " + (d[k] ? "text-teal-700" : "text-slate-300")}>{n}</div>
+            <div className="text-[10px] text-slate-400">{d[k] ? "incluída" : "não preenchida"}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
+        {sec.map(([t, c]) => (
+          <div key={t}>
+            <div className="text-xs font-bold uppercase tracking-wide text-teal-700 mb-1">{t}</div>
+            {c.split("\n\n").map((par, i) => (
+              <p key={i} className="text-xs text-slate-700 leading-relaxed mb-1.5 last:mb-0">{par}</p>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <CopyBlock text={texto} ok={ok} onCopy={() => fire(texto)} onReset={() => {}} />
+      <BotaoImprimir />
+    </div>
+
+    <div className="hidden print:block text-black">
+      <FichaCabecalho titulo="Relatório de avaliação cognitiva" />
+      <div className="space-y-3">
+        {sec.filter(([t]) => t !== "Identificação").map(([t, c]) => (
+          <div key={t}>
+            <div className="text-[10px] font-bold uppercase tracking-wide border-b border-black mb-1">{t}</div>
+            {c.split("\n\n").map((par, i) => (
+              <p key={i} className="text-[11px] leading-relaxed mb-1 text-justify">{par}</p>
+            ))}
+          </div>
+        ))}
+      </div>
+      <FichaRodape />
+    </div>
+    </>
+  );
+}
+
 /* ================= APP ================= */
 const tabs = [
+  { id: "relatorio", label: "Relatório", icon: FileText, comp: Relatorio },
   { id: "meem", label: "MEEM", icon: Brain, comp: MEEM },
   { id: "bbrc", label: "BBRC", icon: Images, comp: BBRC },
   { id: "updrs", label: "UPDRS Motor", icon: Activity, comp: UPDRS },
@@ -1849,10 +2016,16 @@ export default function App() {
   const [tab, setTab] = useState("meem");
   const [pac, setPac] = useState({ nome: "", idade: "", data: hojeISO() });
   const [pacAberto, setPacAberto] = useState(false);
+  const [dados, setDados] = useState({});
   const Active = tabs.find((t) => t.id === tab).comp;
   const setP = (k, v) => setPac((p) => ({ ...p, [k]: v }));
+  const publicar = useCallback((id, d) => {
+    setDados((prev) => (JSON.stringify(prev[id]) === JSON.stringify(d) ? prev : { ...prev, [id]: d }));
+  }, []);
   return (
     <PacienteCtx.Provider value={pac}>
+    <RelatorioCtx.Provider value={publicar}>
+    <DadosCtx.Provider value={dados}>
     <div className="min-h-screen bg-slate-100 text-slate-900 print:bg-white">
       <div className="max-w-4xl mx-auto px-3 py-5 print:max-w-none print:p-0">
         <header className="mb-4 flex items-center gap-2 print:hidden">
@@ -1930,6 +2103,8 @@ export default function App() {
         </div>
       </div>
     </div>
+    </DadosCtx.Provider>
+    </RelatorioCtx.Provider>
     </PacienteCtx.Provider>
   );
 }
