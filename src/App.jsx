@@ -343,7 +343,9 @@ function MEEM() {
     (mundoOn || acMundo > 0 ? ` (subtração ${acSub}/5, MUNDO ${acMundo}/5). ` : ". ") +
     (corte === null ? "" : `Escolaridade ${meemCutoffs[escIdx][0].toLowerCase()}, corte ${corte}: ${abaixo ? "abaixo" : "dentro"} do esperado.`);
 
-  usePublicar("meem", {
+  /* só entra no relatório se foi de fato aplicada — abrir a aba não basta */
+  const tocado = escIdx !== null || Object.values(checked).some(Boolean);
+  usePublicar("meem", !tocado ? null : {
     total, corte, abaixo,
     escolaridade: escIdx === null ? null : meemCutoffs[escIdx][0],
     dominios: meemSections.map((s) => [s.title, score(s), lenOf(s)]),
@@ -681,7 +683,10 @@ function CDR() {
   const init = Object.fromEntries(cdrBoxes.map((b) => [b.key, 0]));
   const [s, setS] = useState(init);
   const [ok, fire] = useCopyOk();
-  const set = (k, v) => setS((p) => ({ ...p, [k]: v }));
+  /* o CDR começa todo em 0, que é resultado válido — então marco quando o
+     avaliador de fato pontuou, para não entrar no relatório sem ter sido aplicado */
+  const [tocado, setTocado] = useState(false);
+  const set = (k, v) => { setS((p) => ({ ...p, [k]: v })); setTocado(true); };
   const sec = ["ori", "jul", "com", "lar", "cui"].map((k) => s[k]);
   const global = globalCDR(s.mem, sec);
   const sob = cdrBoxes.reduce((a, b) => a + s[b.key], 0);
@@ -689,7 +694,7 @@ function CDR() {
   const text = `CDR (Clinical Dementia Rating): CDR Global ${global} — ${label}. Soma das caixas (CDR-SOB) ${sob}/18. ` +
     cdrBoxes.map((b) => `${b.label.toLowerCase()} ${s[b.key]}`).join(", ") + ".";
 
-  usePublicar("cdr", { global, label, sob, dominios: cdrBoxes.map((b) => [b.label, s[b.key]]) });
+  usePublicar("cdr", !tocado ? null : { global, label, sob, dominios: cdrBoxes.map((b) => [b.label, s[b.key]]) });
 
   return (
     <>
@@ -717,7 +722,7 @@ function CDR() {
         ))}
       </div>
       <p className="text-xs text-slate-400">CDR Global calculado pelo algoritmo da Washington University. Confira conforme seu julgamento clínico.</p>
-      <CopyBlock text={text} ok={ok} onCopy={() => fire(text)} onReset={() => setS(init)} />
+      <CopyBlock text={text} ok={ok} onCopy={() => fire(text)} onReset={() => { setS(init); setTocado(false); }} />
       <BotaoImprimir />
     </div>
 
@@ -1603,7 +1608,7 @@ function BBRC() {
     setRel(null); setRelItens({}); setRelFeito(false);
   };
 
-  usePublicar("bbrc", {
+  usePublicar("bbrc", respondidos === 0 && perc === null && nom === null ? null : {
     alterados, faltam, interp, laudo,
     escolaridade: bbrcEsc[esc].lab, fluCut,
     subs: subs.map((x) => [x.lab, x.v, x.uni, x.alt, x.resp]),
