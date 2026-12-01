@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, Fragment, createContext, useContext } from "react";
-import { Brain, Activity, ClipboardList, Stethoscope, Zap, HeartPulse, CloudRain, Users, Flame, Images, Timer, User, Printer, FileText, Copy, Check, RotateCcw, Info, AlertTriangle } from "lucide-react";
+import { Brain, Activity, ClipboardList, Stethoscope, Zap, HeartPulse, CloudRain, Users, Flame, Images, Timer, User, Printer, FileText, Copy, Check, RotateCcw, AlertTriangle } from "lucide-react";
 
 /* ---------- identificação do paciente, compartilhada entre as abas ---------- */
 const PacienteCtx = createContext({ nome: "", idade: "", data: "" });
@@ -137,13 +137,13 @@ function useCopyOk() {
 }
 
 /* ---------- shared UI ---------- */
-function Picker({ value, onChange, options = [0, 1, 2, 3, 4], labels }) {
+function Picker({ value, onChange, options = [0, 1, 2, 3, 4] }) {
   return (
     <div className="flex flex-wrap gap-1.5">
-      {options.map((o, i) => {
+      {options.map((o) => {
         const sel = value === o;
         return (
-          <button key={o} onClick={() => onChange(o)} title={labels ? labels[i] : undefined}
+          <button key={o} onClick={() => onChange(o)}
             className={"min-w-[2.4rem] px-2 py-1.5 rounded-lg text-sm font-semibold border transition-colors " +
               (sel ? "bg-teal-600 border-teal-600 text-white shadow-sm"
                    : "bg-white border-slate-200 text-slate-600 hover:border-teal-400 hover:text-teal-700")}>
@@ -155,33 +155,39 @@ function Picker({ value, onChange, options = [0, 1, 2, 3, 4], labels }) {
   );
 }
 
+/* Cada nota com o seu significado escrito dentro do próprio botão, para não
+   ser preciso abrir a legenda a cada item. */
+function OptionList({ value, onChange, options = [0, 1, 2, 3, 4], labels }) {
+  return (
+    <div className="space-y-1">
+      {options.map((o, i) => {
+        const sel = value === o;
+        return (
+          <button key={o} onClick={() => onChange(o)}
+            className={"w-full flex items-start gap-2.5 text-left px-2 py-1.5 rounded-lg border transition-colors " +
+              (sel ? "bg-teal-50 border-teal-400"
+                   : "bg-white border-slate-200 hover:border-teal-300 hover:bg-teal-50/40")}>
+            <span className={"shrink-0 w-7 text-center py-0.5 rounded-md text-xs font-bold " +
+              (sel ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-500")}>{dec(o)}</span>
+            <span className={"text-[13px] leading-snug pt-0.5 " +
+              (sel ? "text-teal-900 font-medium" : "text-slate-600")}>{labels[i]}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function ScoredItem({ label, bold, value, options = [0, 1, 2, 3, 4], desc, hint, onChange }) {
-  const [open, setOpen] = useState(false);
-  const meaning = desc ? desc[options.indexOf(value)] : null;
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3">
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <div className="min-w-0">
-          <span className={"text-sm " + (bold ? "font-semibold text-slate-800" : "text-slate-700")}>{label}</span>
-          {hint && <p className="text-xs text-slate-400 mt-1 leading-relaxed">{hint}</p>}
-        </div>
-        {desc && (
-          <button onClick={() => setOpen((o) => !o)} className="text-slate-400 hover:text-teal-600 shrink-0 mt-0.5">
-            <Info size={15} />
-          </button>
-        )}
+      <div className="mb-2">
+        <span className={"text-sm " + (bold ? "font-semibold text-slate-800" : "text-slate-700")}>{label}</span>
+        {hint && <p className="text-xs text-slate-400 mt-1 leading-relaxed">{hint}</p>}
       </div>
-      <Picker value={value} onChange={onChange} options={options} labels={desc} />
-      {meaning && <div className="text-xs text-teal-700 mt-1.5"><b>{dec(value)}</b> — {meaning}</div>}
-      {open && desc && (
-        <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
-          {options.map((o, i) => (
-            <div key={o} className="text-xs text-slate-500 flex gap-2">
-              <span className="font-bold text-slate-600 w-7 shrink-0">{dec(o)}</span><span>{desc[i]}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {desc
+        ? <OptionList value={value} onChange={onChange} options={options} labels={desc} />
+        : <Picker value={value} onChange={onChange} options={options} />}
     </div>
   );
 }
@@ -594,7 +600,6 @@ function UPDRS() {
   return (
     <div className="space-y-4">
       <ResultBar title="Pontuação total" value={`${total}`} suffix="/108" tone="teal" note={`${pct}% do máximo`} />
-      <p className="text-xs text-slate-400">Toque no ícone ⓘ de cada item para ver o que cada nota (0–4) significa.</p>
       <div className="space-y-2">
         {updrsItems.map((it) => {
           const showHeader = it.group && it.group !== lastGroup;
@@ -712,7 +717,7 @@ function CDR() {
       </div>
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
         <p className="font-semibold text-slate-700 mb-1">Escala geral:</p>
-        <p>0 — sem demência · 0,5 — questionável/CCL · 1 — leve · 2 — moderada · 3 — grave. Toque em ⓘ para o significado de cada nota por domínio.</p>
+        <p>0 — sem demência · 0,5 — questionável/CCL · 1 — leve · 2 — moderada · 3 — grave.</p>
       </div>
       <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900 space-y-1">
         <p className="font-semibold">Como aplicar</p>
@@ -799,7 +804,6 @@ function MGADL() {
   return (
     <div className="space-y-4">
       <ResultBar title="Pontuação total" value={`${total}`} suffix="/24" tone={tone} note="Maior = pior. Redução ≥ 2 pontos costuma ser clinicamente relevante." />
-      <p className="text-xs text-slate-400">Toque em ⓘ para ver o que cada nota (0–3) significa em cada item.</p>
       <div className="space-y-2">
         {mgadl.map((d) => (
           <ScoredItem key={d.key} label={d.label} bold value={s[d.key]} options={[0, 1, 2, 3]} desc={d.desc} onChange={(v) => set(d.key, v)} />
@@ -1794,15 +1798,7 @@ function BBRC() {
 
           {relModo === "shulman" ? (
             <>
-              <Picker value={rel} onChange={setRel} options={[0, 1, 2, 3, 4, 5]} labels={shulman} />
-              {rel !== null && <div className="text-xs text-teal-700 mt-1.5"><b>{rel}</b> — {shulman[rel]}</div>}
-              <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
-                {shulman.map((d, i) => (
-                  <div key={i} className="text-[11px] text-slate-500 flex gap-2">
-                    <span className="font-bold text-slate-600 w-4 shrink-0">{i}</span><span>{d}</span>
-                  </div>
-                ))}
-              </div>
+              <OptionList value={rel} onChange={setRel} options={[0, 1, 2, 3, 4, 5]} labels={shulman} />
             </>
           ) : (
             <>
