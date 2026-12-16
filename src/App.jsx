@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, Fragment, createContext, useContext } from "react";
-import { Brain, Activity, ClipboardList, Stethoscope, Zap, HeartPulse, CloudRain, Users, Flame, Images, Timer, User, Printer, FileText, Copy, Check, RotateCcw, AlertTriangle } from "lucide-react";
+import { Brain, Activity, ClipboardList, Stethoscope, Zap, HeartPulse, CloudRain, Users, Flame, Images, Timer, User, Printer, FileText, Copy, Check, RotateCcw, AlertTriangle, PersonStanding } from "lucide-react";
 
 /* ---------- identificação do paciente, compartilhada entre as abas ---------- */
 const PacienteCtx = createContext({ nome: "", idade: "", data: "" });
@@ -1201,11 +1201,12 @@ const SIL = [
 ];
 
 function shapeOf(z, props) {
+  if (z.e) return <ellipse cx={z.e[0]} cy={z.e[1]} rx={z.e[2]} ry={z.e[3]} {...props} />;
   return z.d ? <path d={z.d} {...props} /> : <rect x={z.r[0]} y={z.r[1]} width={z.r[2]} height={z.r[3]} rx={z.r[4]} {...props} />;
 }
 const inert = { fill: "#f1f5f9", stroke: "#e2e8f0", strokeWidth: 1.2 };
 
-function BodyFig({ caption, zones, extraInert = [], sites, toggle, width, sideLeft, sideRight }) {
+function BodyFig({ caption, zones, extraInert = [], sites, toggle, width, sideLeft, sideRight, paint }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-2">
       <div className="text-xs font-semibold text-slate-600 text-center mb-1">{caption}</div>
@@ -1213,13 +1214,15 @@ function BodyFig({ caption, zones, extraInert = [], sites, toggle, width, sideLe
         {SIL.map(([cx, cy, rx, ry], i) => <ellipse key={i} cx={cx} cy={cy} rx={rx} ry={ry} {...inert} />)}
         {extraInert.map((z) => <g key={z.id}>{shapeOf(z, inert)}</g>)}
         {zones.map((z) => {
-          const on = !!sites[z.id];
+          /* paint deixa cada zona com a cor do achado a que pertence; sem ele,
+             é o comportamento antigo de marcado/não marcado */
+          const c = paint ? paint(z.id) : sites[z.id] ? { fill: "#0d9488", stroke: "#0f766e" } : null;
           return (
             <g key={z.id} onClick={() => toggle(z.id)} className="cursor-pointer">
               <title>{z.lab}</title>
               {shapeOf(z, {
-                fill: on ? "#0d9488" : "#e2e8f0",
-                stroke: on ? "#0f766e" : "#94a3b8",
+                fill: c ? c.fill : "#e2e8f0",
+                stroke: c ? c.stroke : "#94a3b8",
                 strokeWidth: 1.2,
                 strokeDasharray: z.excl ? "3 2" : undefined,
               })}
@@ -1865,6 +1868,778 @@ function BBRC() {
   );
 }
 
+/* ================= EXAME NEUROLÓGICO =================
+   Tudo começa no padrão normal e o texto final descreve só o que foge disso,
+   que é como o exame costuma ser escrito no prontuário. */
+
+const exSubs = [
+  ["motor", "Motor"],
+  ["nc", "Nervos cranianos"],
+  ["sens", "Sensibilidade"],
+  ["marcha", "Marcha e equilíbrio"],
+  ["mrc", "MRC-SUM"],
+];
+
+const juntar = (a) => (a.length <= 1 ? a[0] || "" : a.slice(0, -1).join(", ") + " e " + a[a.length - 1]);
+const maiusc1 = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+const n0a5 = [0, 1, 2, 3, 4, 5];
+const mrcLegenda = [
+  ["0", "nenhuma contração visível"],
+  ["1", "contração visível, sem movimento da articulação"],
+  ["2", "movimento apenas com a gravidade eliminada"],
+  ["3", "vence a gravidade, mas não a resistência"],
+  ["4", "vence resistência parcial"],
+  ["5", "força normal"],
+];
+/* mrc: grupo que entra no escore somatório do MRC (6 por lado, 0–60) */
+const exForca = [
+  { k: "abdOmb", lab: "Abdução do ombro", seg: "Membros superiores", mrc: true },
+  { k: "flexCot", lab: "Flexão do cotovelo", seg: "Membros superiores", mrc: true },
+  { k: "extCot", lab: "Extensão do cotovelo", seg: "Membros superiores" },
+  { k: "extPun", lab: "Extensão do punho", seg: "Membros superiores", mrc: true },
+  { k: "preen", lab: "Preensão (flexores dos dedos)", seg: "Membros superiores" },
+  { k: "abdDed", lab: "Abdução dos dedos (interósseos)", seg: "Membros superiores" },
+  { k: "flexQua", lab: "Flexão do quadril", seg: "Membros inferiores", mrc: true },
+  { k: "extJoe", lab: "Extensão do joelho", seg: "Membros inferiores", mrc: true },
+  { k: "flexJoe", lab: "Flexão do joelho", seg: "Membros inferiores" },
+  { k: "dorsi", lab: "Dorsiflexão do tornozelo", seg: "Membros inferiores", mrc: true },
+  { k: "plant", lab: "Flexão plantar", seg: "Membros inferiores" },
+  { k: "extHal", lab: "Extensão do hálux", seg: "Membros inferiores" },
+];
+const exSegmentos = ["Membros superiores", "Membros inferiores"];
+
+const n0a4 = [0, 1, 2, 3, 4];
+const refLabels = ["0", "1+", "2+", "3+", "4+"];
+const refLegenda = [
+  ["0", "abolido"],
+  ["1+", "hipoativo"],
+  ["2+", "normoativo"],
+  ["3+", "vivo, com área reflexógena aumentada"],
+  ["4+", "exaltado, com clônus"],
+];
+const exReflexos = [
+  { k: "bic", lab: "Bicipital (C5–C6)" },
+  { k: "tri", lab: "Tricipital (C7)" },
+  { k: "est", lab: "Estilorradial (C5–C6)" },
+  { k: "pat", lab: "Patelar (L2–L4)" },
+  { k: "aqu", lab: "Aquileu (S1)" },
+];
+
+const exTonus = ["Normal", "Hipotonia", "Espasticidade", "Rigidez (roda denteada)", "Paratonia"];
+const exTrofismo = ["Preservado", "Hipotrofia difusa", "Atrofia distal", "Atrofia proximal", "Atrofia focal"];
+const exInvol = ["Tremor de repouso", "Tremor postural / de ação", "Coreia", "Distonia", "Mioclonia", "Fasciculações", "Tiques"];
+const exPlantar = ["Flexor", "Indiferente", "Extensor (Babinski)"];
+const exClonus = ["Ausente", "Esgotável", "Inesgotável"];
+
+const ncList = [
+  { k: "i", rom: "I", lab: "I — Olfatório", hint: "Odores familiares, uma narina de cada vez." },
+  { k: "ii", rom: "II", lab: "II — Óptico", hint: "Acuidade, campo por confrontação, reflexo fotomotor e fundo de olho." },
+  { k: "iii", rom: "III, IV e VI", lab: "III, IV e VI — Oculomotricidade e pupilas", hint: "Motricidade ocular nas seis direções, ptose, diplopia, tamanho e reatividade pupilar." },
+  { k: "v", rom: "V", lab: "V — Trigêmeo", hint: "Sensibilidade das três divisões, reflexo córneo-palpebral e músculos da mastigação." },
+  { k: "vii", rom: "VII", lab: "VII — Facial", hint: "Enrugar a testa, fechar os olhos com força e mostrar os dentes; separe central de periférico pela testa." },
+  { k: "viii", rom: "VIII", lab: "VIII — Vestibulococlear", hint: "Audição, Weber e Rinne, nistagmo e head impulse." },
+  { k: "ix", rom: "IX e X", lab: "IX e X — Glossofaríngeo e vago", hint: "Elevação do véu, úvula centrada, reflexo nauseoso, voz e deglutição." },
+  { k: "xi", rom: "XI", lab: "XI — Acessório", hint: "Esternocleidomastóideo e trapézio contra resistência." },
+  { k: "xii", rom: "XII", lab: "XII — Hipoglosso", hint: "Protrusão da língua, desvio, atrofia e fasciculações." },
+];
+
+/* Zonas do mapa do exame — mesma silhueta do mapa da fibromialgia, mas com
+   face, mãos e pés clicáveis, que é onde o déficit sensitivo costuma começar. */
+const EX_FRENTE = [
+  { id: "face", lab: "Face", nom: "face", e: [100, 30, 22, 25] },
+  { id: "pescoco", lab: "Pescoço", nom: "pescoço", r: [90, 52, 20, 16, 4] },
+  { id: "ombro-d", lab: "Ombro D", nom: "ombro direito", d: "M50,72 Q64,64 80,70 L80,100 L54,100 Q46,86 50,72 Z" },
+  { id: "ombro-e", lab: "Ombro E", nom: "ombro esquerdo", d: "M150,72 Q136,64 120,70 L120,100 L146,100 Q154,86 150,72 Z" },
+  { id: "torax", lab: "Tórax", nom: "tórax", torso: true, d: "M80,70 L120,70 L120,124 L80,124 Z" },
+  { id: "abdome", lab: "Abdome", nom: "abdome", torso: true, d: "M80,124 L120,124 L118,172 L82,172 Z" },
+  { id: "braco-d", lab: "Braço D", nom: "braço direito", r: [44, 102, 28, 52, 13] },
+  { id: "braco-e", lab: "Braço E", nom: "braço esquerdo", r: [128, 102, 28, 52, 13] },
+  { id: "antebraco-d", lab: "Antebraço D", nom: "antebraço direito", r: [42, 157, 26, 50, 12] },
+  { id: "antebraco-e", lab: "Antebraço E", nom: "antebraço esquerdo", r: [132, 157, 26, 50, 12] },
+  { id: "mao-d", lab: "Mão D", nom: "mão direita", e: [55, 215, 11, 12] },
+  { id: "mao-e", lab: "Mão E", nom: "mão esquerda", e: [145, 215, 11, 12] },
+  { id: "quadril-d", lab: "Quadril D", nom: "quadril direito", d: "M82,172 L100,172 L100,208 L78,208 Q75,188 82,172 Z" },
+  { id: "quadril-e", lab: "Quadril E", nom: "quadril esquerdo", d: "M118,172 L100,172 L100,208 L122,208 Q125,188 118,172 Z" },
+  { id: "coxa-d", lab: "Coxa D", nom: "coxa direita", r: [77, 210, 22, 70, 11] },
+  { id: "coxa-e", lab: "Coxa E", nom: "coxa esquerda", r: [101, 210, 22, 70, 11] },
+  { id: "perna-d", lab: "Perna D", nom: "perna direita", r: [79, 282, 19, 78, 9] },
+  { id: "perna-e", lab: "Perna E", nom: "perna esquerda", r: [102, 282, 19, 78, 9] },
+  { id: "pe-d", lab: "Pé D", nom: "pé direito", e: [88, 366, 11, 8] },
+  { id: "pe-e", lab: "Pé E", nom: "pé esquerdo", e: [112, 366, 11, 8] },
+];
+const EX_COSTAS = [
+  { id: "dorso-sup", lab: "Dorso superior", nom: "dorso superior", d: "M80,70 L120,70 L120,124 L80,124 Z" },
+  { id: "dorso-inf", lab: "Dorso inferior (lombar)", nom: "região lombar", d: "M80,124 L120,124 L118,172 L82,172 Z" },
+];
+const EX_ZONAS = [...EX_FRENTE, ...EX_COSTAS];
+
+const exModalidades = [
+  "Tátil", "Dolorosa", "Térmica",
+  "Vibratória (palestesia)", "Proprioceptiva (cinético-postural)", "Discriminativa (grafestesia, estereognosia)",
+];
+const exTipoSens = ["Hipoestesia", "Anestesia", "Hiperestesia", "Alodínia", "Parestesia", "Disestesia"];
+const exPadroes = [
+  "Não especificado",
+  "Distal e simétrico (em bota e luva)",
+  "Nível sensitivo",
+  "Radicular / dermatomal",
+  "Território de nervo periférico",
+  "Multifocal (mononeuropatia múltipla)",
+  "Hemicorpo",
+  "Suspenso (siringomiélico)",
+  "Em mancha / não sistematizado",
+];
+/* como cada padrão entra na frase — "em padrão nível sensitivo" não se diz */
+const exPadraoFrase = {
+  "Distal e simétrico (em bota e luva)": "em padrão distal e simétrico (em bota e luva)",
+  "Nível sensitivo": "com nível sensitivo",
+  "Radicular / dermatomal": "em padrão radicular (dermatomal)",
+  "Território de nervo periférico": "em território de nervo periférico",
+  "Multifocal (mononeuropatia múltipla)": "em padrão multifocal, sugerindo mononeuropatia múltipla",
+  "Hemicorpo": "em hemicorpo",
+  "Suspenso (siringomiélico)": "em padrão suspenso (siringomiélico)",
+  "Em mancha / não sistematizado": "em mancha, sem sistematização",
+};
+
+/* Um exame sensitivo pode ter mais de um achado com territórios, modalidades e
+   padrões diferentes — mononeuropatia múltipla, polineuropatia somada a uma
+   radiculopatia. Cada achado é uma camada com a sua cor no mapa. */
+const exCores = [
+  { nome: "verde", fill: "#0d9488", stroke: "#0f766e", ponto: "bg-teal-600", ativo: "border-teal-400 bg-teal-50" },
+  { nome: "âmbar", fill: "#d97706", stroke: "#b45309", ponto: "bg-amber-600", ativo: "border-amber-400 bg-amber-50" },
+  { nome: "roxo", fill: "#7c3aed", stroke: "#6d28d9", ponto: "bg-violet-600", ativo: "border-violet-400 bg-violet-50" },
+  { nome: "rosa", fill: "#db2777", stroke: "#be185d", ponto: "bg-pink-600", ativo: "border-pink-400 bg-pink-50" },
+  { nome: "azul", fill: "#2563eb", stroke: "#1d4ed8", ponto: "bg-blue-600", ativo: "border-blue-400 bg-blue-50" },
+];
+const novoAchadoSens = () => ({ sites: {}, tipo: "Hipoestesia", modal: [], padrao: "Não especificado", obs: "" });
+const donoDaZona = (lista, id) => lista.findIndex((a) => a.sites[id]);
+const regioesDe = (a) => EX_ZONAS.filter((z) => a.sites[z.id]);
+
+const exMarchas = [
+  ["Normal", "Base, comprimento do passo e balanço dos braços preservados"],
+  ["Hemiparética (ceifante)", "Circundução do membro inferior; braço fletido e aduzido"],
+  ["Escarvante", "Pé caído; eleva o joelho para não arrastar a ponta do pé"],
+  ["Atáxica cerebelar", "Base alargada, passos irregulares, desvio para um lado"],
+  ["Atáxica sensitiva (talonante)", "Olha para os próprios pés; piora muito no escuro"],
+  ["Parkinsoniana", "Passos curtos e arrastados, festinação, pouco balanço dos braços"],
+  ["Em tesoura (espástica)", "Adução das coxas, passos curtos e rígidos"],
+  ["Anserina (miopática)", "Báscula da pelve por fraqueza de cintura pélvica"],
+  ["Apráxica (magnética)", "Pés como que colados ao chão, com dificuldade de iniciar"],
+  ["Antálgica", "Encurta o tempo de apoio no lado que dói"],
+  ["Cautelosa", "Lenta e com base alargada, sem padrão neurológico definido"],
+];
+const exRomberg = [
+  ["Negativo", "Mantém-se em pé de olhos fechados"],
+  ["Positivo", "Oscila ou cai ao fechar os olhos"],
+  ["Positivo com latência", "Cai após alguns segundos — sugere origem vestibular"],
+  ["Não testado", null],
+];
+const exTandem = [["Normal", null], ["Instável", null], ["Incapaz", null], ["Não testado", null]];
+const exPull = [
+  ["Normal", "Recupera em até dois passos"],
+  ["Retropulsão com recuperação", "Três ou mais passos, mas recupera sozinho"],
+  ["Cairia se não amparado", "Sem resposta postural"],
+  ["Não testado", null],
+];
+const exCereb = ["Normal", "Alterado à direita", "Alterado à esquerda", "Alterado bilateralmente", "Não testado"];
+const exProvasCereb = [
+  { k: "indexNariz", lab: "Índex-nariz" },
+  { k: "calcJoelho", lab: "Calcanhar-joelho" },
+  { k: "diadoco", lab: "Diadococinesia", fem: true },
+];
+/* concorda o achado com o gênero da prova: a diadococinesia fica "alterada" */
+const concCereb = (p, v) => (p.fem ? v.replace("Alterado", "Alterada") : v);
+
+/* ---- blocos de interface do exame ---- */
+function Secao({ titulo, nota, children }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-3">
+      <div className="text-sm font-semibold text-slate-800">{titulo}</div>
+      {nota && <p className="text-[11px] text-slate-400 leading-snug mt-0.5">{nota}</p>}
+      <div className="mt-2">{children}</div>
+    </div>
+  );
+}
+
+function Legenda({ itens }) {
+  return (
+    <div className="rounded-lg bg-slate-50 border border-slate-200 p-2 mb-2 grid gap-0.5 sm:grid-cols-2">
+      {itens.map(([n, t]) => (
+        <div key={n} className="text-[11px] text-slate-500 flex gap-1.5">
+          <b className="text-slate-600 w-5 shrink-0">{n}</b><span>{t}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* Item bilateral: os dois lados na mesma linha e a legenda só uma vez por seção.
+   O valor normal fica discreto; qualquer desvio aparece em âmbar. */
+function ParLados({ lab, nome, opts, labels, normal, vd, ve, onD, onE }) {
+  const lado = (sig, val, on) => (
+    <div className="flex items-center gap-1">
+      <span className="text-[10px] font-bold text-slate-400 w-2.5">{sig}</span>
+      <div className="flex gap-0.5">
+        {opts.map((o, i) => {
+          const sel = val === o;
+          return (
+            <button key={o} onClick={() => on(o)} aria-label={`${nome || ""} ${sig} ${labels ? labels[i] : o}`}
+              className={"w-7 h-7 rounded-md text-[11px] font-bold border transition-colors " +
+                (sel
+                  ? (o === normal ? "bg-slate-600 border-slate-600 text-white" : "bg-amber-500 border-amber-500 text-white")
+                  : "bg-white border-slate-200 text-slate-400 hover:border-teal-400 hover:text-teal-600")}>
+              {labels ? labels[i] : dec(o)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+  return (
+    <div className="py-2 border-b border-slate-100 last:border-0 last:pb-0">
+      <div className="text-[13px] text-slate-700 mb-1.5">{lab}</div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+        {lado("D", vd, onD)}
+        {lado("E", ve, onE)}
+      </div>
+    </div>
+  );
+}
+
+/* Escolha única em lista, com o achado normal discreto e o alterado em âmbar. */
+function EscolhaUnica({ value, onChange, opts, normal, grid }) {
+  return (
+    <div className={grid ? "grid sm:grid-cols-2 gap-1.5" : "space-y-1"}>
+      {opts.map((o) => {
+        const [v, desc] = Array.isArray(o) ? o : [o, null];
+        const sel = value === v;
+        const neutro = normal === undefined || v === normal || v === "Não testado" || v === "Não especificado";
+        return (
+          <button key={v} onClick={() => onChange(v)}
+            className={"w-full text-left px-2.5 py-1.5 rounded-lg border text-[13px] transition-colors " +
+              (sel
+                ? (neutro ? "bg-slate-100 border-slate-400 text-slate-800 font-medium"
+                          : "bg-amber-50 border-amber-400 text-amber-900 font-medium")
+                : "bg-white border-slate-200 text-slate-600 hover:border-teal-300 hover:bg-teal-50/40")}>
+            {v}
+            {desc && <span className="block text-[11px] text-slate-400 leading-snug">{desc}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CampoTexto({ value, onChange, ph, rows }) {
+  const cls = "w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] text-slate-800 placeholder:text-slate-400 focus:border-teal-400 outline-none";
+  return rows
+    ? <textarea rows={rows} value={value} placeholder={ph} onChange={(e) => onChange(e.target.value)} className={cls} />
+    : <input value={value} placeholder={ph} onChange={(e) => onChange(e.target.value)} className={cls} />;
+}
+
+function MapaExame({ toggle, paint }) {
+  return (
+    <div className="grid grid-cols-3 gap-2 items-start">
+      <div className="col-span-2">
+        <BodyFig caption="Frente" zones={EX_FRENTE} toggle={toggle} paint={paint}
+          width="max-w-[240px]" sideLeft="D" sideRight="E" />
+      </div>
+      <BodyFig caption="Costas" zones={EX_COSTAS} extraInert={EX_FRENTE.filter((z) => !z.torso)}
+        toggle={toggle} paint={paint} width="max-w-[130px]" sideLeft="E" sideRight="D" />
+    </div>
+  );
+}
+
+/* ---- estado e texto ---- */
+const exameInicial = () => ({
+  tonus: "Normal", trofismo: "Preservado", involunt: [], motorObs: "",
+  forca: Object.fromEntries(exForca.flatMap((g) => [[`${g.k}-d`, 5], [`${g.k}-e`, 5]])),
+  ref: Object.fromEntries(exReflexos.flatMap((r) => [[`${r.k}-d`, 2], [`${r.k}-e`, 2]])),
+  plantarD: "Flexor", plantarE: "Flexor", clonusD: "Ausente", clonusE: "Ausente",
+  nc: {}, ncTxt: {},
+  sensAlt: false, sens: [], sensAtivo: 0,
+  marcha: "Normal", marchaObs: "",
+  romberg: "Negativo", tandem: "Normal", pull: "Não testado",
+  indexNariz: "Normal", calcJoelho: "Normal", diadoco: "Normal", equiObs: "",
+});
+
+const mrcSoma = (f) => exForca.filter((g) => g.mrc).reduce((a, g) => a + f[`${g.k}-d`] + f[`${g.k}-e`], 0);
+
+function textoExame(S) {
+  const F = [];
+
+  /* nervos cranianos */
+  const ncAlt = ncList.filter((n) => S.nc[n.k] === "alt");
+  const ncNT = ncList.filter((n) => S.nc[n.k] === "nt");
+  let nc = ncAlt.length
+    ? "Nervos cranianos — " + ncAlt.map((n) => {
+        const o = (S.ncTxt[n.k] || "").trim();
+        return `${n.rom}: ${o ? minusc(o).replace(/\.$/, "") : "alterado"}`;
+      }).join("; ")
+    : "Nervos cranianos sem alterações";
+  if (ncNT.length) nc += `. Não testado${ncNT.length > 1 ? "s" : ""}: ${juntar(ncNT.map((n) => n.rom))}`;
+  F.push(nc + ".");
+
+  /* trofismo, tônus e movimentos involuntários */
+  const mot = [`tônus ${minusc(S.tonus)}`, `trofismo ${minusc(S.trofismo)}`];
+  mot.push(S.involunt.length ? `movimentos involuntários (${juntar(S.involunt.map(minusc))})` : "sem movimentos involuntários");
+  F.push(maiusc1(juntar(mot)) + ".");
+
+  /* força */
+  const fraco = exForca.filter((g) => S.forca[`${g.k}-d`] < 5 || S.forca[`${g.k}-e`] < 5);
+  if (!fraco.length) F.push("Força preservada e simétrica (MRC 5) em todos os grupos examinados.");
+  else {
+    F.push("Força — " + fraco.map((g) => {
+      const d = S.forca[`${g.k}-d`], e = S.forca[`${g.k}-e`];
+      return d === e ? `${minusc(g.lab)} ${d} bilateralmente` : `${minusc(g.lab)} ${d} à direita e ${e} à esquerda`;
+    }).join("; ") + "; demais grupos com força normal (MRC 5).");
+    const soma = mrcSoma(S.forca);
+    if (soma < 60) {
+      let t = `Escore somatório do MRC (MRC-SUM): ${soma}/60`;
+      if (soma < 36) t += " — fraqueza grave";
+      else if (soma < 48) t += " — abaixo de 48, compatível com fraqueza generalizada significativa";
+      F.push(t + ".");
+    }
+  }
+  if (S.motorObs.trim()) F.push(maiusc1(S.motorObs.trim().replace(/\.$/, "")) + ".");
+
+  /* reflexos */
+  const refAlt = exReflexos.filter((r) => S.ref[`${r.k}-d`] !== 2 || S.ref[`${r.k}-e`] !== 2);
+  if (!refAlt.length) F.push("Reflexos profundos presentes e simétricos (2+).");
+  else {
+    F.push("Reflexos profundos — " + refAlt.map((r) => {
+      const d = refLabels[S.ref[`${r.k}-d`]], e = refLabels[S.ref[`${r.k}-e`]];
+      return d === e ? `${minusc(r.lab)} ${d} bilateralmente` : `${minusc(r.lab)} ${d} à direita e ${e} à esquerda`;
+    }).join("; ") + "; demais normoativos (2+).");
+  }
+  const plant = S.plantarD === S.plantarE
+    ? `Cutâneo-plantar ${minusc(S.plantarD)} bilateralmente`
+    : `Cutâneo-plantar ${minusc(S.plantarD)} à direita e ${minusc(S.plantarE)} à esquerda`;
+  const clon = S.clonusD === "Ausente" && S.clonusE === "Ausente"
+    ? "sem clônus"
+    : `clônus ${S.clonusD === S.clonusE ? `${minusc(S.clonusD)} bilateralmente`
+        : `${minusc(S.clonusD)} à direita e ${minusc(S.clonusE)} à esquerda`}`;
+  F.push(`${plant}, ${clon}.`);
+
+  /* sensibilidade — um achado por território/padrão, descritos em sequência */
+  const sens = S.sensAlt ? S.sens : [];
+  if (!sens.length) F.push("Sensibilidade preservada nas modalidades testadas.");
+  else {
+    const frases = sens.map((a) => {
+      const terr = regioesDe(a).map((z) => z.nom);
+      const mod = a.modal.map((m) => minusc(m.replace(/ \(.*\)$/, "")));
+      let t = minusc(a.tipo);
+      if (mod.length) t += ` ${juntar(mod)}`;
+      t += terr.length ? ` em ${juntar(terr)}` : " (território não assinalado no mapa)";
+      if (a.padrao !== "Não especificado") t += `, ${exPadraoFrase[a.padrao] || `em padrão ${minusc(a.padrao)}`}`;
+      if (a.obs.trim()) t += ` (${minusc(a.obs.trim().replace(/\.$/, ""))})`;
+      return t;
+    });
+    F.push(sens.length > 1
+      ? "Sensibilidade — " + frases.join("; ") + "."
+      : maiusc1(frases[0]) + ".");
+  }
+
+  /* marcha e equilíbrio */
+  F.push(S.marcha === "Normal" ? "Marcha normal." : `Marcha ${minusc(S.marcha)}.`);
+  if (S.marchaObs.trim()) F.push(maiusc1(S.marchaObs.trim().replace(/\.$/, "")) + ".");
+  const eq = [];
+  eq.push(S.romberg === "Não testado" ? "Romberg não testado" : `Romberg ${minusc(S.romberg)}`);
+  eq.push(S.tandem === "Não testado" ? "marcha em tandem não testada" : `marcha em tandem ${minusc(S.tandem)}`);
+  if (S.pull !== "Não testado") eq.push(`pull test ${minusc(S.pull)}`);
+  F.push(maiusc1(juntar(eq)) + ".");
+  const cerAlt = exProvasCereb.filter((p) => S[p.k] !== "Normal" && S[p.k] !== "Não testado");
+  const cerNT = exProvasCereb.filter((p) => S[p.k] === "Não testado");
+  if (!cerAlt.length && !cerNT.length) F.push("Provas cerebelares de membros sem dismetria ou disdiadococinesia.");
+  else {
+    const partes = [];
+    if (cerAlt.length) partes.push(cerAlt.map((p) => `${minusc(p.lab)} ${minusc(concCereb(p, S[p.k]))}`).join("; "));
+    if (cerNT.length) {
+      const nt = cerNT.length > 1 ? "não testados" : cerNT[0].fem ? "não testada" : "não testado";
+      partes.push(`${juntar(cerNT.map((p) => minusc(p.lab)))} ${nt}`);
+    }
+    F.push("Provas cerebelares — " + partes.join("; ") + ".");
+  }
+  if (S.equiObs.trim()) F.push(maiusc1(S.equiObs.trim().replace(/\.$/, "")) + ".");
+
+  return "Exame neurológico. " + F.join(" ");
+}
+
+function Exame() {
+  const [S, setS] = useState(exameInicial);
+  const [sub, setSub] = useState("motor");
+  const [ok, fire] = useCopyOk();
+  const up = (patch) => setS((p) => ({ ...p, ...patch }));
+  const setForca = (k, v) => setS((p) => ({ ...p, forca: { ...p.forca, [k]: v } }));
+  const setRef = (k, v) => setS((p) => ({ ...p, ref: { ...p.ref, [k]: v } }));
+  const setNC = (k, v) => setS((p) => ({ ...p, nc: { ...p.nc, [k]: v } }));
+  const setNCTxt = (k, v) => setS((p) => ({ ...p, ncTxt: { ...p.ncTxt, [k]: v } }));
+  const toggleInvol = (m) => setS((p) => ({ ...p, involunt: p.involunt.includes(m) ? p.involunt.filter((x) => x !== m) : [...p.involunt, m] }));
+
+  /* ---- achados sensitivos ---- */
+  const mexeAchado = (i, patch) => setS((p) => ({ ...p, sens: p.sens.map((a, j) => (j === i ? { ...a, ...patch } : a)) }));
+  const ligaSens = (v) => setS((p) => ({
+    ...p, sensAlt: v,
+    sens: v && !p.sens.length ? [novoAchadoSens()] : p.sens,
+    sensAtivo: v && !p.sens.length ? 0 : p.sensAtivo,
+  }));
+  const addAchado = () => setS((p) => ({ ...p, sens: [...p.sens, novoAchadoSens()], sensAtivo: p.sens.length }));
+  const tiraAchado = (i) => setS((p) => {
+    const sens = p.sens.filter((_, j) => j !== i);
+    return { ...p, sens, sensAlt: sens.length > 0 && p.sensAlt, sensAtivo: Math.max(0, Math.min(p.sensAtivo, sens.length - 1)) };
+  });
+  /* cada região pertence a um achado só: marcar no achado ativo a tira dos outros */
+  const toggleSite = (id) => setS((p) => {
+    const at = p.sensAtivo;
+    const jaEra = !!p.sens[at]?.sites[id];
+    return {
+      ...p,
+      sens: p.sens.map((a, j) => {
+        if (j === at) { const s = { ...a.sites }; if (jaEra) delete s[id]; else s[id] = true; return { ...a, sites: s }; }
+        if (a.sites[id]) { const s = { ...a.sites }; delete s[id]; return { ...a, sites: s }; }
+        return a;
+      }),
+    };
+  });
+  const toggleModal = (i, m) => mexeAchado(i, {
+    modal: S.sens[i].modal.includes(m) ? S.sens[i].modal.filter((x) => x !== m) : [...S.sens[i].modal, m],
+  });
+  const pintaZona = (id) => {
+    const i = donoDaZona(S.sens, id);
+    return i < 0 ? null : exCores[i % exCores.length];
+  };
+
+  const soma = mrcSoma(S.forca);
+  const naoNormal = (v, base) => v !== base && v !== "Não testado";
+  const nAlt =
+    ncList.filter((n) => S.nc[n.k] === "alt").length +
+    exForca.filter((g) => S.forca[`${g.k}-d`] < 5 || S.forca[`${g.k}-e`] < 5).length +
+    exReflexos.filter((r) => S.ref[`${r.k}-d`] !== 2 || S.ref[`${r.k}-e`] !== 2).length +
+    (S.plantarD !== "Flexor" ? 1 : 0) + (S.plantarE !== "Flexor" ? 1 : 0) +
+    (S.clonusD !== "Ausente" ? 1 : 0) + (S.clonusE !== "Ausente" ? 1 : 0) +
+    (S.tonus !== "Normal" ? 1 : 0) + (S.trofismo !== "Preservado" ? 1 : 0) + (S.involunt.length ? 1 : 0) +
+    (S.sensAlt ? S.sens.length : 0) + (S.marcha !== "Normal" ? 1 : 0) +
+    (naoNormal(S.romberg, "Negativo") ? 1 : 0) + (naoNormal(S.tandem, "Normal") ? 1 : 0) + (naoNormal(S.pull, "Normal") ? 1 : 0) +
+    exProvasCereb.filter((p) => naoNormal(S[p.k], "Normal")).length;
+
+  const texto = textoExame(S);
+
+  return (
+    <div className="space-y-4">
+      <ResultBar title="Exame neurológico" value={nAlt === 0 ? "Sem alterações" : `${nAlt} ${nAlt === 1 ? "achado" : "achados"}`}
+        tone={nAlt === 0 ? "teal" : "amber"}
+        note={nAlt === 0 ? "Tudo no padrão normal — marque abaixo só o que estiver alterado." : "O texto abaixo descreve apenas o que foge do normal."} />
+
+      {/* sub-abas à esquerda a partir de telas pequenas; no celular voltam ao topo */}
+      <div className="sm:flex sm:gap-3 sm:items-start">
+        <nav className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-col sm:overflow-visible sm:pb-0 sm:w-36 sm:shrink-0 sm:sticky sm:top-5">
+          {exSubs.map(([k, lb]) => (
+            <button key={k} onClick={() => setSub(k)}
+              className={"px-3 py-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap border transition-colors sm:w-full sm:text-left sm:whitespace-normal " +
+                (sub === k ? "bg-teal-600 border-teal-600 text-white" : "bg-white border-slate-200 text-slate-600 hover:border-teal-300")}>
+              {lb}
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex-1 min-w-0 space-y-4 mt-3 sm:mt-0">
+      {sub === "motor" && (
+        <div className="space-y-3">
+          <Secao titulo="Trofismo, tônus e movimentos involuntários">
+            <div className="space-y-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Tônus</div>
+                <EscolhaUnica value={S.tonus} onChange={(v) => up({ tonus: v })} opts={exTonus} normal="Normal" grid />
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Trofismo</div>
+                <EscolhaUnica value={S.trofismo} onChange={(v) => up({ trofismo: v })} opts={exTrofismo} normal="Preservado" grid />
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Movimentos involuntários</div>
+                <div className="grid sm:grid-cols-2 gap-1.5">
+                  {exInvol.map((m) => (
+                    <CheckChip key={m} checked={S.involunt.includes(m)} onToggle={() => toggleInvol(m)}>{m}</CheckChip>
+                  ))}
+                </div>
+              </div>
+              <CampoTexto value={S.motorObs} onChange={(v) => up({ motorObs: v })}
+                ph="Observação do exame motor — ex.: atrofia de primeiro interósseo dorsal à direita" />
+            </div>
+          </Secao>
+
+          <Secao titulo="Força — escala MRC (0 a 5)" nota="Os seis grupos marcados com ponto entram no MRC-SUM.">
+            <Legenda itens={mrcLegenda} />
+            {exSegmentos.map((seg) => (
+              <div key={seg} className="mb-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-teal-700 mt-2 mb-0.5">{seg}</div>
+                {exForca.filter((g) => g.seg === seg).map((g) => (
+                  <ParLados key={g.k} nome={g.lab}
+                    lab={<>{g.lab}{g.mrc && <span className="text-teal-600 font-bold"> •</span>}</>}
+                    opts={n0a5} normal={5}
+                    vd={S.forca[`${g.k}-d`]} ve={S.forca[`${g.k}-e`]}
+                    onD={(v) => setForca(`${g.k}-d`, v)} onE={(v) => setForca(`${g.k}-e`, v)} />
+                ))}
+              </div>
+            ))}
+          </Secao>
+
+          <Secao titulo="Reflexos profundos">
+            <Legenda itens={refLegenda} />
+            {exReflexos.map((r) => (
+              <ParLados key={r.k} lab={r.lab} nome={r.lab} opts={n0a4} labels={refLabels} normal={2}
+                vd={S.ref[`${r.k}-d`]} ve={S.ref[`${r.k}-e`]}
+                onD={(v) => setRef(`${r.k}-d`, v)} onE={(v) => setRef(`${r.k}-e`, v)} />
+            ))}
+          </Secao>
+
+          <Secao titulo="Cutâneo-plantar e clônus">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Cutâneo-plantar D</div>
+                <EscolhaUnica value={S.plantarD} onChange={(v) => up({ plantarD: v })} opts={exPlantar} normal="Flexor" />
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Cutâneo-plantar E</div>
+                <EscolhaUnica value={S.plantarE} onChange={(v) => up({ plantarE: v })} opts={exPlantar} normal="Flexor" />
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Clônus aquileu D</div>
+                <EscolhaUnica value={S.clonusD} onChange={(v) => up({ clonusD: v })} opts={exClonus} normal="Ausente" />
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Clônus aquileu E</div>
+                <EscolhaUnica value={S.clonusE} onChange={(v) => up({ clonusE: v })} opts={exClonus} normal="Ausente" />
+              </div>
+            </div>
+          </Secao>
+        </div>
+      )}
+
+      {sub === "nc" && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5">
+            <span className="text-[13px] text-slate-600">Todos começam como normais.</span>
+            <button onClick={() => up({ nc: {}, ncTxt: {} })}
+              className="px-2.5 py-1 rounded-lg text-[12px] font-semibold border border-slate-200 text-slate-600 hover:border-teal-300">
+              Voltar tudo ao normal
+            </button>
+          </div>
+          {ncList.map((n) => {
+            const est = S.nc[n.k] || "ok";
+            return (
+              <div key={n.k} className="rounded-xl border border-slate-200 bg-white p-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold text-slate-800">{n.lab}</div>
+                    <p className="text-[11px] text-slate-400 leading-snug mt-0.5">{n.hint}</p>
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    {[["ok", "Normal"], ["alt", "Alterado"], ["nt", "Não testado"]].map(([v, lb]) => (
+                      <button key={v} onClick={() => setNC(n.k, v)}
+                        className={"px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors " +
+                          (est === v
+                            ? (v === "alt" ? "bg-amber-500 border-amber-500 text-white" : "bg-slate-600 border-slate-600 text-white")
+                            : "bg-white border-slate-200 text-slate-500 hover:border-teal-300")}>
+                        {lb}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {est === "alt" && (
+                  <div className="mt-2">
+                    <CampoTexto value={S.ncTxt[n.k] || ""} onChange={(v) => setNCTxt(n.k, v)}
+                      ph="O que foi encontrado — ex.: paresia facial central à esquerda" />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {sub === "sens" && (
+        <div className="space-y-3">
+          <Secao titulo="Sensibilidade">
+            <EscolhaUnica value={S.sensAlt ? "Há alteração" : "Preservada em todas as modalidades"}
+              onChange={(v) => ligaSens(v === "Há alteração")}
+              opts={["Preservada em todas as modalidades", "Há alteração"]} normal="Preservada em todas as modalidades" />
+          </Secao>
+
+          {S.sensAlt && (
+            <>
+              <Secao titulo="Onde"
+                nota="Toque nas regiões do achado selecionado abaixo. Cada região pertence a um achado só — tocar nela de novo, com outro achado ativo, transfere a região. Os lados são sempre os do paciente.">
+                <MapaExame toggle={toggleSite} paint={pintaZona} />
+              </Secao>
+
+              <div className="space-y-2">
+                {S.sens.map((a, i) => {
+                  const cor = exCores[i % exCores.length];
+                  const ativo = i === S.sensAtivo;
+                  const regs = regioesDe(a);
+                  return (
+                    <div key={i} className={"rounded-xl border bg-white " + (ativo ? cor.ativo : "border-slate-200")}>
+                      <button onClick={() => up({ sensAtivo: i })}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-left">
+                        <span className={"w-3 h-3 rounded-full shrink-0 " + cor.ponto} />
+                        <span className="text-[13px] font-semibold text-slate-800 shrink-0">
+                          {S.sens.length > 1 ? `Achado ${i + 1}` : "Achado sensitivo"}
+                        </span>
+                        <span className="text-[11px] text-slate-500 truncate">
+                          {minusc(a.tipo)} · {regs.length ? `${regs.length} região(ões)` : "nenhuma região no mapa"}
+                        </span>
+                        {!ativo && <span className="ml-auto text-[11px] text-slate-400 shrink-0">editar</span>}
+                      </button>
+
+                      {ativo && (
+                        <div className="px-3 pb-3 space-y-3 border-t border-slate-100 pt-3">
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Regiões marcadas</div>
+                            {regs.length
+                              ? <p className="text-[12px] text-slate-600 leading-snug">{juntar(regs.map((z) => z.nom))}.</p>
+                              : <p className="text-[12px] text-slate-400">Toque no mapa acima para marcar o território deste achado.</p>}
+                          </div>
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Tipo</div>
+                            <EscolhaUnica value={a.tipo} onChange={(v) => mexeAchado(i, { tipo: v })} opts={exTipoSens} grid />
+                          </div>
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Modalidades</div>
+                            <div className="grid sm:grid-cols-2 gap-1.5">
+                              {exModalidades.map((m) => (
+                                <CheckChip key={m} checked={a.modal.includes(m)} onToggle={() => toggleModal(i, m)}>{m}</CheckChip>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Padrão</div>
+                            <EscolhaUnica value={a.padrao} onChange={(v) => mexeAchado(i, { padrao: v })} opts={exPadroes} normal="Não especificado" grid />
+                          </div>
+                          <CampoTexto value={a.obs} onChange={(v) => mexeAchado(i, { obs: v })} rows={2}
+                            ph="Detalhe deste achado — ex.: nível sensitivo em T6, com preservação da propriocepção" />
+                          <div className="flex flex-wrap gap-2">
+                            <button onClick={() => mexeAchado(i, { sites: {} })}
+                              className="px-2.5 py-1 rounded-lg text-[12px] font-semibold border border-slate-200 text-slate-600 hover:border-teal-300">
+                              Limpar as regiões
+                            </button>
+                            {S.sens.length > 1 && (
+                              <button onClick={() => tiraAchado(i)}
+                                className="px-2.5 py-1 rounded-lg text-[12px] font-semibold border border-rose-200 text-rose-600 hover:bg-rose-50">
+                                Remover este achado
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {S.sens.length < exCores.length && (
+                  <button onClick={addAchado}
+                    className="w-full px-3 py-2 rounded-xl text-[13px] font-semibold border border-dashed border-slate-300 text-slate-600 hover:border-teal-400 hover:text-teal-700">
+                    + Outro achado, com território ou padrão diferente
+                  </button>
+                )}
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Use mais de um achado quando os territórios não se explicam pelo mesmo mecanismo —
+                  mononeuropatia múltipla, uma polineuropatia somada a uma radiculopatia, ou modalidades
+                  dissociadas em regiões diferentes.
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {sub === "marcha" && (
+        <div className="space-y-3">
+          <Secao titulo="Marcha" nota="Peça alguns metros de ida e volta, observando base, passo, giro e balanço dos braços.">
+            <EscolhaUnica value={S.marcha} onChange={(v) => up({ marcha: v })} opts={exMarchas} normal="Normal" />
+            <div className="mt-2">
+              <CampoTexto value={S.marchaObs} onChange={(v) => up({ marchaObs: v })}
+                ph="Observação — ex.: usa bengala, com dois episódios de congelamento no giro" />
+            </div>
+          </Secao>
+
+          <Secao titulo="Equilíbrio">
+            <div className="space-y-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                  Romberg <span className="normal-case font-normal text-slate-400">— em pé, pés juntos, olhos fechados por 30 s</span>
+                </div>
+                <EscolhaUnica value={S.romberg} onChange={(v) => up({ romberg: v })} opts={exRomberg} normal="Negativo" />
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Marcha em tandem</div>
+                <EscolhaUnica value={S.tandem} onChange={(v) => up({ tandem: v })} opts={exTandem} normal="Normal" grid />
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                  Pull test <span className="normal-case font-normal text-slate-400">— puxão firme pelos ombros, avisando antes</span>
+                </div>
+                <EscolhaUnica value={S.pull} onChange={(v) => up({ pull: v })} opts={exPull} normal="Normal" />
+              </div>
+            </div>
+          </Secao>
+
+          <Secao titulo="Provas cerebelares de membros">
+            <div className="space-y-3">
+              {exProvasCereb.map((p) => (
+                <div key={p.k}>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">{p.lab}</div>
+                  <EscolhaUnica value={S[p.k]} onChange={(v) => up({ [p.k]: v })} opts={exCereb} normal="Normal" grid />
+                </div>
+              ))}
+              <CampoTexto value={S.equiObs} onChange={(v) => up({ equiObs: v })}
+                ph="Observação — ex.: nistagmo horizontal no olhar extremo à esquerda" />
+            </div>
+          </Secao>
+        </div>
+      )}
+
+      {sub === "mrc" && (
+        <div className="space-y-3">
+          <ResultBar title="MRC-SUM" value={`${soma}`} suffix="/60"
+            tone={soma >= 48 ? "teal" : soma >= 36 ? "amber" : "red"}
+            note={soma >= 48 ? "Dentro da faixa esperada (corte habitual: 48)"
+              : soma >= 36 ? "Abaixo de 48 — fraqueza generalizada significativa"
+              : "Abaixo de 36 — fraqueza grave"} />
+          <Secao titulo="Como é somado"
+            nota="Seis grupos musculares de cada lado, cada um de 0 a 5, totalizando 60. É o escore usado para fraqueza adquirida na UTI e no seguimento de polineuropatias; o corte habitual é 48.">
+            <Legenda itens={mrcLegenda} />
+            {exForca.filter((g) => g.mrc).map((g) => (
+              <ParLados key={g.k} lab={g.lab} nome={g.lab} opts={n0a5} normal={5}
+                vd={S.forca[`${g.k}-d`]} ve={S.forca[`${g.k}-e`]}
+                onD={(v) => setForca(`${g.k}-d`, v)} onE={(v) => setForca(`${g.k}-e`, v)} />
+            ))}
+            <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">
+              São os mesmos valores da aba Motor — mudar aqui muda lá, e vice-versa.
+            </p>
+          </Secao>
+          <div className="grid grid-cols-2 gap-2">
+            {[["Direito", "d"], ["Esquerdo", "e"]].map(([lb, s]) => (
+              <div key={s} className="rounded-xl border border-slate-200 bg-white p-3">
+                <div className="text-[11px] uppercase tracking-wide text-slate-500">Lado {lb.toLowerCase()}</div>
+                <div className="text-xl font-bold text-slate-800">
+                  {exForca.filter((g) => g.mrc).reduce((a, g) => a + S.forca[`${g.k}-${s}`], 0)}
+                  <span className="text-sm font-medium text-slate-400">/30</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+          <CopyBlock text={texto} ok={ok} onCopy={() => fire(texto)} onReset={() => setS(exameInicial())} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ================= RELATÓRIO CONSOLIDADO =================
    Monta um texto único a partir das escalas preenchidas na sessão.
    Tudo por regra: o mesmo preenchimento gera sempre o mesmo texto. */
@@ -2010,6 +2785,7 @@ function Relatorio() {
 /* ================= APP ================= */
 const tabs = [
   { id: "relatorio", label: "Relatório", icon: FileText, comp: Relatorio },
+  { id: "exame", label: "Exame neuro", icon: PersonStanding, comp: Exame },
   { id: "meem", label: "MEEM", icon: Brain, comp: MEEM },
   { id: "bbrc", label: "BBRC", icon: Images, comp: BBRC },
   { id: "updrs", label: "UPDRS Motor", icon: Activity, comp: UPDRS },
