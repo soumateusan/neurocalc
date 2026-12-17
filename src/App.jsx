@@ -1874,9 +1874,11 @@ function BBRC() {
 
 const exSubs = [
   ["motor", "Motor"],
+  ["invol", "Mov. involuntários"],
   ["nc", "Nervos cranianos"],
   ["sens", "Sensibilidade"],
   ["marcha", "Marcha e equilíbrio"],
+  ["cef", "Exame cefaliátrico"],
   ["mrc", "MRC-SUM"],
 ];
 
@@ -1928,7 +1930,82 @@ const exReflexos = [
 
 const exTonus = ["Normal", "Hipotonia", "Espasticidade", "Rigidez (roda denteada)", "Paratonia"];
 const exTrofismo = ["Preservado", "Hipotrofia difusa", "Atrofia distal", "Atrofia proximal", "Atrofia focal"];
-const exInvol = ["Tremor de repouso", "Tremor postural / de ação", "Coreia", "Distonia", "Mioclonia", "Fasciculações", "Tiques"];
+/* Movimentos involuntários: cada um com o seu território, por isso entram na
+   mesma mecânica de camadas do mapa que a sensibilidade usa. */
+const exInvolTipos = [
+  ["Tremor de repouso", "Aparece com o segmento apoiado e relaxado; some ao movimento"],
+  ["Tremor postural", "Surge ao manter a postura contra a gravidade"],
+  ["Tremor cinético / de intenção", "Durante o movimento, piorando ao alvo"],
+  ["Distonia", "Contração sustentada, com postura anômala e torção"],
+  ["Coreia", "Movimentos breves, irregulares, que migram de um segmento a outro"],
+  ["Atetose", "Movimentos lentos, sinuosos, sobretudo distais"],
+  ["Balismo", "Movimentos amplos e violentos, de raiz do membro"],
+  ["Mioclonia", "Abalos breves, em choque"],
+  ["Asterixe", "Perda súbita do tônus na postura (mioclonia negativa)"],
+  ["Tiques", "Movimentos estereotipados, precedidos de urgência e suprimíveis"],
+  ["Fasciculações", "Contrações de pequenos feixes, sem deslocar a articulação"],
+  ["Mioquimia", "Ondulação contínua e fina da musculatura"],
+  ["Discinesia induzida por levodopa", "Coreoatetose no pico de dose ou bifásica"],
+  ["Discinesia tardia", "Padrão orobucolingual, por bloqueio dopaminérgico crônico"],
+  ["Estereotipias", "Movimentos repetitivos, iguais entre si, sem urgência prévia"],
+];
+const exInvolIntens = ["Leve", "Moderada", "Acentuada"];
+/* as formas em prosa são neutras de propósito: a mesma frase serve ao tremor
+   (masculino) e à distonia (feminino) */
+const exInvolCarac = [
+  ["Em repouso", "presente em repouso"],
+  ["À manutenção da postura", "presente à manutenção da postura"],
+  ["Durante o movimento", "presente durante o movimento"],
+  ["Com tarefa específica (escrita, fala)", "com desencadeamento por tarefa específica"],
+  ["Desaparece no sono", "com desaparecimento no sono"],
+  ["Melhora com álcool", "com melhora após álcool"],
+  ["Suprimível voluntariamente", "com supressão voluntária"],
+  ["Precedido de urgência sensitiva", "com urgência sensitiva prévia"],
+  ["Melhora com gesto antagonista", "com melhora ao gesto antagonista"],
+  ["Piora com estresse ou ansiedade", "com piora ao estresse ou à ansiedade"],
+];
+const exInvolCaracFrase = Object.fromEntries(exInvolCarac);
+const novoAchadoInvol = () => ({ tipo: "Tremor de repouso", sites: {}, intensidade: "Moderada", carac: [], obs: "" });
+
+/* ---- exame cefaliátrico ---- */
+/* A ICHD-3 grada a dor à palpação de 0 a 3 em frontal, temporal, masseter,
+   pterigóideo, esternocleidomastóideo, esplênio e trapézio, somando um escore
+   total de sensibilidade pericraniana. Os demais pontos abaixo são do exame
+   da cefaleia, mas não entram nesse escore — ficam marcados com ponto. */
+const cefGraus = ["sem dor", "dor leve", "dor moderada", "dor intensa, com esgar ou retirada"];
+const cefLegenda = [
+  ["0", "sem dor à palpação"],
+  ["1", "dor leve, referida pelo paciente"],
+  ["2", "dor moderada"],
+  ["3", "dor intensa, com esgar facial ou retirada"],
+];
+const n0a3 = [0, 1, 2, 3];
+/* Três vistas, para os pontos não se amontoarem num desenho só. Nas vistas de
+   frente e posterior a posição é a do lado direito do paciente e o esquerdo é o
+   espelho em torno de x = 120; no perfil só um lado aparece de cada vez.
+   Na vista posterior o lado direito do paciente fica à direita da figura. */
+const cefVistas = [["f", "Frente"], ["ld", "Perfil D"], ["le", "Perfil E"], ["p", "Posterior"]];
+const cefPontos = [
+  { k: "frontal", lab: "Frontal", tts: true, vista: "f", p: [96, 72] },
+  { k: "supraorb", lab: "Nervo supraorbitário", tts: false, vista: "f", p: [104, 102] },
+  { k: "infraorb", lab: "Nervo infraorbitário", tts: false, vista: "f", p: [96, 148] },
+  { k: "temporal", lab: "Temporal", tts: true, vista: "l", p: [106, 86] },
+  { k: "auriculo", lab: "Nervo auriculotemporal", tts: false, vista: "l", p: [132, 108] },
+  { k: "atm", lab: "Articulação temporomandibular", tts: false, vista: "l", p: [116, 132] },
+  { k: "masseter", lab: "Masseter", tts: true, vista: "l", p: [100, 156] },
+  { k: "pterig", lab: "Pterigóideo", tts: true, vista: "l", p: [130, 162] },
+  { k: "ecm", lab: "Esternocleidomastóideo", tts: true, vista: "l", p: [160, 202] },
+  { k: "occMenor", lab: "Nervo occipital menor", tts: false, vista: "p", p: [172, 126] },
+  { k: "occMaior", lab: "Nervo occipital maior", tts: false, vista: "p", p: [144, 140] },
+  { k: "mastoide", lab: "Processo mastoide", tts: false, vista: "p", p: [170, 158] },
+  { k: "esplenio", lab: "Esplênio", tts: true, vista: "p", p: [140, 196] },
+  { k: "trapezio", lab: "Trapézio", tts: true, vista: "p", p: [166, 238] },
+];
+const cefCor = ["#e2e8f0", "#fcd34d", "#f59e0b", "#dc2626"];
+const cefBorda = ["#94a3b8", "#d97706", "#b45309", "#991b1b"];
+const cefArteria = ["Normal", "Dolorosa", "Espessada e endurecida", "Dolorosa e espessada", "Sem pulso", "Não palpada"];
+const cefChaves = cefPontos.flatMap((p) => [`${p.k}-d`, `${p.k}-e`]);
+const ttsSoma = (v) => cefPontos.filter((p) => p.tts).reduce((a, p) => a + (v[`${p.k}-d`] || 0) + (v[`${p.k}-e`] || 0), 0);
 const exPlantar = ["Flexor", "Indiferente", "Extensor (Babinski)"];
 const exClonus = ["Ausente", "Esgotável", "Inesgotável"];
 
@@ -2013,7 +2090,6 @@ const exCores = [
   { nome: "azul", fill: "#2563eb", stroke: "#1d4ed8", ponto: "bg-blue-600", ativo: "border-blue-400 bg-blue-50" },
 ];
 const novoAchadoSens = () => ({ sites: {}, tipo: "Hipoestesia", modal: [], padrao: "Não especificado", obs: "" });
-const donoDaZona = (lista, id) => lista.findIndex((a) => a.sites[id]);
 const regioesDe = (a) => EX_ZONAS.filter((z) => a.sites[z.id]);
 
 const exMarchas = [
@@ -2151,9 +2227,182 @@ function MapaExame({ toggle, paint }) {
   );
 }
 
+/* Lista de achados desenhados no mapa, cada um com a sua cor. Serve tanto à
+   sensibilidade quanto aos movimentos involuntários: a mecânica é a mesma —
+   territórios independentes, cada um com as suas características. */
+function AchadosMapa({ lista, ativo, setAtivo, onAdd, onRemove, onLimpar, toggleSite, nome, rotuloAdd, resumo, campos, nota, dica }) {
+  const pinta = (id) => {
+    const i = lista.findIndex((a) => a.sites[id]);
+    return i < 0 ? null : exCores[i % exCores.length];
+  };
+  return (
+    <>
+      <Secao titulo="Onde" nota={nota}>
+        <MapaExame toggle={toggleSite} paint={pinta} />
+      </Secao>
+
+      <div className="space-y-2">
+        {lista.map((a, i) => {
+          const cor = exCores[i % exCores.length];
+          const at = i === ativo;
+          const regs = regioesDe(a);
+          return (
+            <div key={i} className={"rounded-xl border bg-white " + (at ? cor.ativo : "border-slate-200")}>
+              <button onClick={() => setAtivo(i)} className="w-full flex items-center gap-2 px-3 py-2 text-left">
+                <span className={"w-3 h-3 rounded-full shrink-0 " + cor.ponto} />
+                <span className="text-[13px] font-semibold text-slate-800 shrink-0">
+                  {lista.length > 1 ? `${nome} ${i + 1}` : nome}
+                </span>
+                <span className="text-[11px] text-slate-500 truncate">
+                  {resumo(a)} · {regs.length ? `${regs.length} região(ões)` : "nenhuma região no mapa"}
+                </span>
+                {!at && <span className="ml-auto text-[11px] text-slate-400 shrink-0">editar</span>}
+              </button>
+
+              {at && (
+                <div className="px-3 pb-3 space-y-3 border-t border-slate-100 pt-3">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Regiões marcadas</div>
+                    {regs.length
+                      ? <p className="text-[12px] text-slate-600 leading-snug">{juntar(regs.map((z) => z.nom))}.</p>
+                      : <p className="text-[12px] text-slate-400">Toque no mapa acima para marcar o território deste achado.</p>}
+                  </div>
+                  {campos(a, i)}
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => onLimpar(i)}
+                      className="px-2.5 py-1 rounded-lg text-[12px] font-semibold border border-slate-200 text-slate-600 hover:border-teal-300">
+                      Limpar as regiões
+                    </button>
+                    {lista.length > 1 && (
+                      <button onClick={() => onRemove(i)}
+                        className="px-2.5 py-1 rounded-lg text-[12px] font-semibold border border-rose-200 text-rose-600 hover:bg-rose-50">
+                        Remover este achado
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {lista.length < exCores.length && (
+          <button onClick={onAdd}
+            className="w-full px-3 py-2 rounded-xl text-[13px] font-semibold border border-dashed border-slate-300 text-slate-600 hover:border-teal-400 hover:text-teal-700">
+            {rotuloAdd}
+          </button>
+        )}
+        {dica && <p className="text-[11px] text-slate-400 leading-relaxed">{dica}</p>}
+      </div>
+    </>
+  );
+}
+
+/* Cabeça esquemática para a palpação pericraniana. Cada ponto é clicável e o
+   clique percorre 0 → 1 → 2 → 3 → 0, que é o ritmo de quem está palpando. */
+/* traços do rosto: só para situar o ponto, nunca clicáveis */
+const traco = { fill: "none", stroke: "#cbd5e1", strokeWidth: 2, strokeLinecap: "round" };
+const marco = { fill: "#94a3b8" };
+
+function DesenhoFrente() {
+  return (
+    <>
+      <path d="M120,26 C168,26 198,66 198,112 C198,134 194,152 188,168 C180,200 160,234 120,256 C80,234 60,200 52,168 C46,152 42,134 42,112 C42,66 72,26 120,26 Z" {...inert} />
+      <ellipse cx="42" cy="132" rx="9" ry="18" {...inert} />
+      <ellipse cx="198" cy="132" rx="9" ry="18" {...inert} />
+      {/* sobrancelhas, olhos, nariz e boca */}
+      <path d="M74,106 Q92,97 110,105" {...traco} />
+      <path d="M130,105 Q148,97 166,106" {...traco} />
+      <ellipse cx="92" cy="122" rx="13" ry="8" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.6" />
+      <ellipse cx="148" cy="122" rx="13" ry="8" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.6" />
+      <circle cx="92" cy="122" r="4" fill="#cbd5e1" />
+      <circle cx="148" cy="122" r="4" fill="#cbd5e1" />
+      <path d="M116,124 L110,158 Q120,166 130,158 L124,124" {...traco} />
+      <path d="M100,192 Q120,201 140,192" {...traco} />
+    </>
+  );
+}
+
+function DesenhoPerfil() {
+  return (
+    <>
+      {/* perfil voltado para a esquerda; o lado esquerdo do paciente é espelhado */}
+      <path d="M126,24 C168,24 196,56 196,100 C196,128 188,150 174,168 L154,182
+               C138,196 108,198 94,186 C86,180 84,172 88,164
+               C78,162 74,154 80,148 C72,144 68,138 72,132
+               C62,128 54,124 58,118 C62,112 70,108 74,102
+               L64,100 C70,90 78,84 82,74 C88,50 100,28 126,24 Z" {...inert} />
+      <ellipse cx="140" cy="134" rx="13" ry="19" {...inert} />
+      <ellipse cx="140" cy="134" rx="6" ry="9" fill="none" stroke="#cbd5e1" strokeWidth="1.6" />
+      {/* arco zigomático e borda da mandíbula, que guiam a palpação */}
+      <path d="M126,118 L96,112" {...traco} />
+      <path d="M150,180 L100,186" {...traco} />
+      <path d="M80,96 Q90,91 100,95" {...traco} />
+      <ellipse cx="92" cy="108" rx="7" ry="5" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.6" />
+      <path d="M78,156 L94,158" {...traco} />
+      {/* pescoço e ombro */}
+      <path d="M156,182 C166,206 178,220 196,230 L202,292 L50,292 C54,250 76,228 104,218 L112,194 Z" {...inert} />
+    </>
+  );
+}
+
+function DesenhoPosterior() {
+  return (
+    <>
+      <path d="M120,18 C176,18 194,62 192,104 C190,136 176,162 152,178 L88,178 C64,162 50,136 48,104 C46,62 64,18 120,18 Z" {...inert} />
+      <ellipse cx="50" cy="144" rx="8" ry="15" {...inert} />
+      <ellipse cx="190" cy="144" rx="8" ry="15" {...inert} />
+      <rect x="96" y="170" width="48" height="40" rx="9" {...inert} />
+      <path d="M40,292 Q52,232 92,212 L148,212 Q188,232 200,292 Z" {...inert} />
+      {/* protuberância occipital externa: é dela que se mede o occipital maior */}
+      <path d="M120,112 l7,6 -7,6 -7,-6 Z" {...marco} />
+      <path d="M120,118 L144,140" stroke="#cbd5e1" strokeWidth="1.4" strokeDasharray="3 3" fill="none" />
+      <path d="M120,118 L96,140" stroke="#cbd5e1" strokeWidth="1.4" strokeDasharray="3 3" fill="none" />
+      <text x="120" y="102" fontSize="8.5" textAnchor="middle" fill="#94a3b8">protuberância occipital</text>
+    </>
+  );
+}
+
+function CabecaFig({ vista, valores, onPonto }) {
+  const base = vista[0];
+  const ladoE = vista === "le";
+  const pts = cefPontos.filter((p) => p.vista === base);
+  /* no perfil só um lado existe; de frente e por trás, os dois */
+  const alvos = base === "l"
+    ? pts.map((p) => [p, ladoE ? "e" : "d", ladoE ? 240 - p.p[0] : p.p[0]])
+    : pts.flatMap((p) => [[p, "d", p.p[0]], [p, "e", 240 - p.p[0]]]);
+  const legenda = base === "f" ? ["D", "E"] : base === "p" ? ["E", "D"] : ladoE ? ["", "lado E"] : ["lado D", ""];
+  return (
+    <svg viewBox="0 0 240 300" className="w-full h-auto mx-auto max-w-[340px]" role="img"
+      aria-label={`Pontos de palpação — ${cefVistas.find(([k]) => k === vista)[1]}`}>
+      <g transform={ladoE ? "translate(240,0) scale(-1,1)" : undefined}>
+        {base === "f" ? <DesenhoFrente /> : base === "l" ? <DesenhoPerfil /> : <DesenhoPosterior />}
+      </g>
+      {alvos.map(([p, s, cx]) => {
+        const v = valores[`${p.k}-${s}`] || 0;
+        return (
+          <g key={p.k + s} onClick={() => onPonto(`${p.k}-${s}`)} className="cursor-pointer">
+            <title>{`${p.lab} ${s === "d" ? "D" : "E"} — ${cefGraus[v]}`}</title>
+            {/* tracejado: ponto do exame da cefaleia que não entra no escore */}
+            <circle cx={cx} cy={p.p[1]} r="11" fill={cefCor[v]} stroke={cefBorda[v]} strokeWidth="1.6"
+              strokeDasharray={p.tts ? undefined : "3.5 2.5"} />
+            {v > 0 && (
+              <text x={cx} y={p.p[1] + 4.2} fontSize="12" fontWeight="700" textAnchor="middle"
+                fill={v >= 2 ? "#ffffff" : "#92400e"} style={{ pointerEvents: "none" }}>{v}</text>
+            )}
+          </g>
+        );
+      })}
+      <text x="10" y="40" fontSize="13" fontWeight="700" fill="#94a3b8">{legenda[0]}</text>
+      <text x="230" y="40" fontSize="13" fontWeight="700" textAnchor="end" fill="#94a3b8">{legenda[1]}</text>
+    </svg>
+  );
+}
+
 /* ---- estado e texto ---- */
 const exameInicial = () => ({
-  tonus: "Normal", trofismo: "Preservado", involunt: [], motorObs: "",
+  tonus: "Normal", trofismo: "Preservado", motorObs: "",
+  involPres: false, invol: [], involAtivo: 0,
   forca: Object.fromEntries(exForca.flatMap((g) => [[`${g.k}-d`, 5], [`${g.k}-e`, 5]])),
   ref: Object.fromEntries(exReflexos.flatMap((r) => [[`${r.k}-d`, 2], [`${r.k}-e`, 2]])),
   plantarD: "Flexor", plantarE: "Flexor", clonusD: "Ausente", clonusE: "Ausente",
@@ -2162,6 +2411,9 @@ const exameInicial = () => ({
   marcha: "Normal", marchaObs: "",
   romberg: "Negativo", tandem: "Normal", pull: "Não testado",
   indexNariz: "Normal", calcJoelho: "Normal", diadoco: "Normal", equiObs: "",
+  cefFeito: false,
+  cefPal: Object.fromEntries(cefChaves.map((k) => [k, 0])),
+  cefRepro: {}, cefArtD: "Normal", cefArtE: "Normal", cefObs: "",
 });
 
 const mrcSoma = (f) => exForca.filter((g) => g.mrc).reduce((a, g) => a + f[`${g.k}-d`] + f[`${g.k}-e`], 0);
@@ -2181,10 +2433,23 @@ function textoExame(S) {
   if (ncNT.length) nc += `. Não testado${ncNT.length > 1 ? "s" : ""}: ${juntar(ncNT.map((n) => n.rom))}`;
   F.push(nc + ".");
 
-  /* trofismo, tônus e movimentos involuntários */
-  const mot = [`tônus ${minusc(S.tonus)}`, `trofismo ${minusc(S.trofismo)}`];
-  mot.push(S.involunt.length ? `movimentos involuntários (${juntar(S.involunt.map(minusc))})` : "sem movimentos involuntários");
-  F.push(maiusc1(juntar(mot)) + ".");
+  /* trofismo e tônus */
+  F.push(maiusc1(juntar([`tônus ${minusc(S.tonus)}`, `trofismo ${minusc(S.trofismo)}`])) + ".");
+
+  /* movimentos involuntários */
+  const invol = S.involPres ? S.invol : [];
+  if (!invol.length) F.push("Sem movimentos involuntários.");
+  else {
+    F.push("Movimentos involuntários — " + invol.map((a) => {
+      const terr = regioesDe(a).map((z) => z.nom);
+      let t = minusc(a.tipo);
+      t += terr.length ? ` em ${juntar(terr)}` : " (território não assinalado no mapa)";
+      t += `, de intensidade ${minusc(a.intensidade)}`;
+      if (a.carac.length) t += `, ${juntar(a.carac.map((c) => exInvolCaracFrase[c] || minusc(c)))}`;
+      if (a.obs.trim()) t += ` (${minusc(a.obs.trim().replace(/\.$/, ""))})`;
+      return t;
+    }).join("; ") + ".");
+  }
 
   /* força */
   const fraco = exForca.filter((g) => S.forca[`${g.k}-d`] < 5 || S.forca[`${g.k}-e`] < 5);
@@ -2263,6 +2528,34 @@ function textoExame(S) {
   }
   if (S.equiObs.trim()) F.push(maiusc1(S.equiObs.trim().replace(/\.$/, "")) + ".");
 
+  /* exame cefaliátrico — só entra no texto se tiver sido feito */
+  if (S.cefFeito) {
+    const V = S.cefPal;
+    const doi = cefPontos.map((p) => {
+      const vd = V[`${p.k}-d`] || 0, ve = V[`${p.k}-e`] || 0;
+      if (!vd && !ve) return null;
+      if (vd === ve) return `${minusc(p.lab)} ${vd}/3 bilateralmente`;
+      if (vd && ve) return `${minusc(p.lab)} ${vd}/3 à direita e ${ve}/3 à esquerda`;
+      return `${minusc(p.lab)} ${vd || ve}/3 à ${vd ? "direita" : "esquerda"}`;
+    }).filter(Boolean);
+    const repro = cefPontos.flatMap((p) =>
+      ["d", "e"].filter((s) => S.cefRepro[`${p.k}-${s}`] && (V[`${p.k}-${s}`] || 0) > 0)
+        .map((s) => `${minusc(p.lab)} à ${s === "d" ? "direita" : "esquerda"}`));
+
+    let t = `Exame cefaliátrico — escore total de sensibilidade pericraniana ${ttsSoma(V)}/42 (ICHD-3)`;
+    t += doi.length ? `. Dor à palpação em ${juntar(doi)}` : ". Sem dor à palpação dos pontos examinados";
+    F.push(t + ".");
+    if (repro.length) F.push(`A palpação de ${juntar(repro)} reproduziu a cefaleia habitual do paciente.`);
+
+    const art = [];
+    if (S.cefArtD !== "Normal") art.push(`${minusc(S.cefArtD)} à direita`);
+    if (S.cefArtE !== "Normal") art.push(`${minusc(S.cefArtE)} à esquerda`);
+    F.push(art.length
+      ? `Artéria temporal superficial ${juntar(art)}.`
+      : "Artérias temporais superficiais normais à palpação.");
+    if (S.cefObs.trim()) F.push(maiusc1(S.cefObs.trim().replace(/\.$/, "")) + ".");
+  }
+
   return "Exame neurológico. " + F.join(" ");
 }
 
@@ -2275,40 +2568,73 @@ function Exame() {
   const setRef = (k, v) => setS((p) => ({ ...p, ref: { ...p.ref, [k]: v } }));
   const setNC = (k, v) => setS((p) => ({ ...p, nc: { ...p.nc, [k]: v } }));
   const setNCTxt = (k, v) => setS((p) => ({ ...p, ncTxt: { ...p.ncTxt, [k]: v } }));
-  const toggleInvol = (m) => setS((p) => ({ ...p, involunt: p.involunt.includes(m) ? p.involunt.filter((x) => x !== m) : [...p.involunt, m] }));
-
-  /* ---- achados sensitivos ---- */
-  const mexeAchado = (i, patch) => setS((p) => ({ ...p, sens: p.sens.map((a, j) => (j === i ? { ...a, ...patch } : a)) }));
-  const ligaSens = (v) => setS((p) => ({
-    ...p, sensAlt: v,
-    sens: v && !p.sens.length ? [novoAchadoSens()] : p.sens,
-    sensAtivo: v && !p.sens.length ? 0 : p.sensAtivo,
+  /* ---- listas de achados no mapa: valem para sens e invol ---- */
+  const mexe = (k, i, patch) => setS((p) => ({ ...p, [k]: p[k].map((a, j) => (j === i ? { ...a, ...patch } : a)) }));
+  const liga = (k, novo) => (v) => setS((p) => ({
+    ...p, [`${k}Lig`]: v,
+    [k]: v && !p[k].length ? [novo()] : p[k],
+    [`${k}Ativo`]: v && !p[k].length ? 0 : p[`${k}Ativo`],
   }));
-  const addAchado = () => setS((p) => ({ ...p, sens: [...p.sens, novoAchadoSens()], sensAtivo: p.sens.length }));
-  const tiraAchado = (i) => setS((p) => {
-    const sens = p.sens.filter((_, j) => j !== i);
-    return { ...p, sens, sensAlt: sens.length > 0 && p.sensAlt, sensAtivo: Math.max(0, Math.min(p.sensAtivo, sens.length - 1)) };
+  const add = (k, novo) => () => setS((p) => ({ ...p, [k]: [...p[k], novo()], [`${k}Ativo`]: p[k].length }));
+  const tira = (k) => (i) => setS((p) => {
+    const l = p[k].filter((_, j) => j !== i);
+    return { ...p, [k]: l, [`${k}Ativo`]: Math.max(0, Math.min(p[`${k}Ativo`], l.length - 1)) };
   });
   /* cada região pertence a um achado só: marcar no achado ativo a tira dos outros */
-  const toggleSite = (id) => setS((p) => {
-    const at = p.sensAtivo;
-    const jaEra = !!p.sens[at]?.sites[id];
+  const toggleSite = (k) => (id) => setS((p) => {
+    const at = p[`${k}Ativo`];
+    const jaEra = !!p[k][at]?.sites[id];
     return {
       ...p,
-      sens: p.sens.map((a, j) => {
+      [k]: p[k].map((a, j) => {
         if (j === at) { const s = { ...a.sites }; if (jaEra) delete s[id]; else s[id] = true; return { ...a, sites: s }; }
         if (a.sites[id]) { const s = { ...a.sites }; delete s[id]; return { ...a, sites: s }; }
         return a;
       }),
     };
   });
-  const toggleModal = (i, m) => mexeAchado(i, {
-    modal: S.sens[i].modal.includes(m) ? S.sens[i].modal.filter((x) => x !== m) : [...S.sens[i].modal, m],
+  const toggleLista = (k, i, campo, m) => mexe(k, i, {
+    [campo]: S[k][i][campo].includes(m) ? S[k][i][campo].filter((x) => x !== m) : [...S[k][i][campo], m],
   });
-  const pintaZona = (id) => {
-    const i = donoDaZona(S.sens, id);
-    return i < 0 ? null : exCores[i % exCores.length];
+
+  /* ligar/desligar: sensAlt e involPres têm nomes próprios, herdados do texto */
+  const ligaSens = (v) => setS((p) => ({
+    ...p, sensAlt: v,
+    sens: v && !p.sens.length ? [novoAchadoSens()] : p.sens,
+    sensAtivo: v && !p.sens.length ? 0 : p.sensAtivo,
+  }));
+  const ligaInvol = (v) => setS((p) => ({
+    ...p, involPres: v,
+    invol: v && !p.invol.length ? [novoAchadoInvol()] : p.invol,
+    involAtivo: v && !p.invol.length ? 0 : p.involAtivo,
+  }));
+
+  /* ---- exame cefaliátrico ---- */
+  const [cefFoco, setCefFoco] = useState(null);
+  const [cefVista, setCefVista] = useState("f");
+  const cicloPonto = (id) => {
+    setCefFoco(id);
+    setS((p) => {
+      const v = ((p.cefPal[id] || 0) + 1) % 4;
+      const repro = { ...p.cefRepro };
+      if (!v) delete repro[id];
+      return { ...p, cefPal: { ...p.cefPal, [id]: v }, cefRepro: repro };
+    });
   };
+  const nomePonto = (id) => {
+    const pt = cefPontos.find((x) => id && id.startsWith(`${x.k}-`));
+    return pt ? `${pt.lab} ${id.endsWith("-d") ? "à direita" : "à esquerda"}` : "";
+  };
+  const setPonto = (id, v) => setS((p) => {
+    const repro = { ...p.cefRepro };
+    if (!v) delete repro[id];
+    return { ...p, cefPal: { ...p.cefPal, [id]: v }, cefRepro: repro };
+  });
+  const toggleRepro = (id) => setS((p) => ({ ...p, cefRepro: { ...p.cefRepro, [id]: !p.cefRepro[id] } }));
+  const zeraCef = () => up({ cefPal: Object.fromEntries(cefChaves.map((k) => [k, 0])), cefRepro: {}, cefArtD: "Normal", cefArtE: "Normal" });
+  const tts = ttsSoma(S.cefPal);
+  const cefDoloridos = cefChaves.filter((k) => S.cefPal[k] > 0);
+  const artAlterada = S.cefArtD !== "Normal" || S.cefArtE !== "Normal";
 
   const soma = mrcSoma(S.forca);
   const naoNormal = (v, base) => v !== base && v !== "Não testado";
@@ -2318,10 +2644,12 @@ function Exame() {
     exReflexos.filter((r) => S.ref[`${r.k}-d`] !== 2 || S.ref[`${r.k}-e`] !== 2).length +
     (S.plantarD !== "Flexor" ? 1 : 0) + (S.plantarE !== "Flexor" ? 1 : 0) +
     (S.clonusD !== "Ausente" ? 1 : 0) + (S.clonusE !== "Ausente" ? 1 : 0) +
-    (S.tonus !== "Normal" ? 1 : 0) + (S.trofismo !== "Preservado" ? 1 : 0) + (S.involunt.length ? 1 : 0) +
+    (S.tonus !== "Normal" ? 1 : 0) + (S.trofismo !== "Preservado" ? 1 : 0) +
+    (S.involPres ? S.invol.length : 0) +
     (S.sensAlt ? S.sens.length : 0) + (S.marcha !== "Normal" ? 1 : 0) +
     (naoNormal(S.romberg, "Negativo") ? 1 : 0) + (naoNormal(S.tandem, "Normal") ? 1 : 0) + (naoNormal(S.pull, "Normal") ? 1 : 0) +
-    exProvasCereb.filter((p) => naoNormal(S[p.k], "Normal")).length;
+    exProvasCereb.filter((p) => naoNormal(S[p.k], "Normal")).length +
+    (S.cefFeito ? cefDoloridos.length + (S.cefArtD !== "Normal" ? 1 : 0) + (S.cefArtE !== "Normal" ? 1 : 0) : 0);
 
   const texto = textoExame(S);
 
@@ -2346,7 +2674,7 @@ function Exame() {
         <div className="flex-1 min-w-0 space-y-4 mt-3 sm:mt-0">
       {sub === "motor" && (
         <div className="space-y-3">
-          <Secao titulo="Trofismo, tônus e movimentos involuntários">
+          <Secao titulo="Trofismo e tônus" nota="Os movimentos involuntários têm sub-aba própria, com território no mapa.">
             <div className="space-y-3">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Tônus</div>
@@ -2355,14 +2683,6 @@ function Exame() {
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Trofismo</div>
                 <EscolhaUnica value={S.trofismo} onChange={(v) => up({ trofismo: v })} opts={exTrofismo} normal="Preservado" grid />
-              </div>
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Movimentos involuntários</div>
-                <div className="grid sm:grid-cols-2 gap-1.5">
-                  {exInvol.map((m) => (
-                    <CheckChip key={m} checked={S.involunt.includes(m)} onToggle={() => toggleInvol(m)}>{m}</CheckChip>
-                  ))}
-                </div>
               </div>
               <CampoTexto value={S.motorObs} onChange={(v) => up({ motorObs: v })}
                 ph="Observação do exame motor — ex.: atrofia de primeiro interósseo dorsal à direita" />
@@ -2459,6 +2779,50 @@ function Exame() {
         </div>
       )}
 
+      {sub === "invol" && (
+        <div className="space-y-3">
+          <Secao titulo="Movimentos involuntários">
+            <EscolhaUnica value={S.involPres ? "Presentes" : "Ausentes"}
+              onChange={(v) => ligaInvol(v === "Presentes")}
+              opts={["Ausentes", "Presentes"]} normal="Ausentes" />
+          </Secao>
+
+          {S.involPres && (
+            <AchadosMapa
+              lista={S.invol} ativo={S.involAtivo} setAtivo={(i) => up({ involAtivo: i })}
+              onAdd={add("invol", novoAchadoInvol)} onRemove={tira("invol")}
+              onLimpar={(i) => mexe("invol", i, { sites: {} })}
+              toggleSite={toggleSite("invol")}
+              nome="Movimento" rotuloAdd="+ Outro movimento, em outro território"
+              nota="Toque nas regiões onde o movimento selecionado aparece. Cada região pertence a um movimento só — tocar nela de novo, com outro movimento ativo, transfere a região."
+              resumo={(a) => minusc(a.tipo)}
+              dica="Use mais de um quando houver padrões distintos no mesmo paciente — tremor de repouso nas mãos e distonia cervical, por exemplo."
+              campos={(a, i) => (
+                <>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Tipo</div>
+                    <EscolhaUnica value={a.tipo} onChange={(v) => mexe("invol", i, { tipo: v })} opts={exInvolTipos} />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Intensidade</div>
+                    <EscolhaUnica value={a.intensidade} onChange={(v) => mexe("invol", i, { intensidade: v })} opts={exInvolIntens} grid />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Como se comporta</div>
+                    <div className="grid sm:grid-cols-2 gap-1.5">
+                      {exInvolCarac.map(([m]) => (
+                        <CheckChip key={m} checked={a.carac.includes(m)} onToggle={() => toggleLista("invol", i, "carac", m)}>{m}</CheckChip>
+                      ))}
+                    </div>
+                  </div>
+                  <CampoTexto value={a.obs} onChange={(v) => mexe("invol", i, { obs: v })} rows={2}
+                    ph="Detalhe deste movimento — ex.: frequência de 4 a 6 Hz, assimétrico, com fenômeno de reemergência" />
+                </>
+              )} />
+          )}
+        </div>
+      )}
+
       {sub === "sens" && (
         <div className="space-y-3">
           <Secao titulo="Sensibilidade">
@@ -2468,88 +2832,37 @@ function Exame() {
           </Secao>
 
           {S.sensAlt && (
-            <>
-              <Secao titulo="Onde"
-                nota="Toque nas regiões do achado selecionado abaixo. Cada região pertence a um achado só — tocar nela de novo, com outro achado ativo, transfere a região. Os lados são sempre os do paciente.">
-                <MapaExame toggle={toggleSite} paint={pintaZona} />
-              </Secao>
-
-              <div className="space-y-2">
-                {S.sens.map((a, i) => {
-                  const cor = exCores[i % exCores.length];
-                  const ativo = i === S.sensAtivo;
-                  const regs = regioesDe(a);
-                  return (
-                    <div key={i} className={"rounded-xl border bg-white " + (ativo ? cor.ativo : "border-slate-200")}>
-                      <button onClick={() => up({ sensAtivo: i })}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-left">
-                        <span className={"w-3 h-3 rounded-full shrink-0 " + cor.ponto} />
-                        <span className="text-[13px] font-semibold text-slate-800 shrink-0">
-                          {S.sens.length > 1 ? `Achado ${i + 1}` : "Achado sensitivo"}
-                        </span>
-                        <span className="text-[11px] text-slate-500 truncate">
-                          {minusc(a.tipo)} · {regs.length ? `${regs.length} região(ões)` : "nenhuma região no mapa"}
-                        </span>
-                        {!ativo && <span className="ml-auto text-[11px] text-slate-400 shrink-0">editar</span>}
-                      </button>
-
-                      {ativo && (
-                        <div className="px-3 pb-3 space-y-3 border-t border-slate-100 pt-3">
-                          <div>
-                            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Regiões marcadas</div>
-                            {regs.length
-                              ? <p className="text-[12px] text-slate-600 leading-snug">{juntar(regs.map((z) => z.nom))}.</p>
-                              : <p className="text-[12px] text-slate-400">Toque no mapa acima para marcar o território deste achado.</p>}
-                          </div>
-                          <div>
-                            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Tipo</div>
-                            <EscolhaUnica value={a.tipo} onChange={(v) => mexeAchado(i, { tipo: v })} opts={exTipoSens} grid />
-                          </div>
-                          <div>
-                            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Modalidades</div>
-                            <div className="grid sm:grid-cols-2 gap-1.5">
-                              {exModalidades.map((m) => (
-                                <CheckChip key={m} checked={a.modal.includes(m)} onToggle={() => toggleModal(i, m)}>{m}</CheckChip>
-                              ))}
-                            </div>
-                          </div>
-                          <div>
-                            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Padrão</div>
-                            <EscolhaUnica value={a.padrao} onChange={(v) => mexeAchado(i, { padrao: v })} opts={exPadroes} normal="Não especificado" grid />
-                          </div>
-                          <CampoTexto value={a.obs} onChange={(v) => mexeAchado(i, { obs: v })} rows={2}
-                            ph="Detalhe deste achado — ex.: nível sensitivo em T6, com preservação da propriocepção" />
-                          <div className="flex flex-wrap gap-2">
-                            <button onClick={() => mexeAchado(i, { sites: {} })}
-                              className="px-2.5 py-1 rounded-lg text-[12px] font-semibold border border-slate-200 text-slate-600 hover:border-teal-300">
-                              Limpar as regiões
-                            </button>
-                            {S.sens.length > 1 && (
-                              <button onClick={() => tiraAchado(i)}
-                                className="px-2.5 py-1 rounded-lg text-[12px] font-semibold border border-rose-200 text-rose-600 hover:bg-rose-50">
-                                Remover este achado
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
+            <AchadosMapa
+              lista={S.sens} ativo={S.sensAtivo} setAtivo={(i) => up({ sensAtivo: i })}
+              onAdd={add("sens", novoAchadoSens)} onRemove={tira("sens")}
+              onLimpar={(i) => mexe("sens", i, { sites: {} })}
+              toggleSite={toggleSite("sens")}
+              nome="Achado sensitivo" rotuloAdd="+ Outro achado, com território ou padrão diferente"
+              nota="Toque nas regiões do achado selecionado abaixo. Cada região pertence a um achado só — tocar nela de novo, com outro achado ativo, transfere a região. Os lados são sempre os do paciente."
+              resumo={(a) => minusc(a.tipo)}
+              dica="Use mais de um achado quando os territórios não se explicam pelo mesmo mecanismo — mononeuropatia múltipla, uma polineuropatia somada a uma radiculopatia, ou modalidades dissociadas em regiões diferentes."
+              campos={(a, i) => (
+                <>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Tipo</div>
+                    <EscolhaUnica value={a.tipo} onChange={(v) => mexe("sens", i, { tipo: v })} opts={exTipoSens} grid />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Modalidades</div>
+                    <div className="grid sm:grid-cols-2 gap-1.5">
+                      {exModalidades.map((m) => (
+                        <CheckChip key={m} checked={a.modal.includes(m)} onToggle={() => toggleLista("sens", i, "modal", m)}>{m}</CheckChip>
+                      ))}
                     </div>
-                  );
-                })}
-
-                {S.sens.length < exCores.length && (
-                  <button onClick={addAchado}
-                    className="w-full px-3 py-2 rounded-xl text-[13px] font-semibold border border-dashed border-slate-300 text-slate-600 hover:border-teal-400 hover:text-teal-700">
-                    + Outro achado, com território ou padrão diferente
-                  </button>
-                )}
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Use mais de um achado quando os territórios não se explicam pelo mesmo mecanismo —
-                  mononeuropatia múltipla, uma polineuropatia somada a uma radiculopatia, ou modalidades
-                  dissociadas em regiões diferentes.
-                </p>
-              </div>
-            </>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Padrão</div>
+                    <EscolhaUnica value={a.padrao} onChange={(v) => mexe("sens", i, { padrao: v })} opts={exPadroes} normal="Não especificado" grid />
+                  </div>
+                  <CampoTexto value={a.obs} onChange={(v) => mexe("sens", i, { obs: v })} rows={2}
+                    ph="Detalhe deste achado — ex.: nível sensitivo em T6, com preservação da propriocepção" />
+                </>
+              )} />
           )}
         </div>
       )}
@@ -2597,6 +2910,113 @@ function Exame() {
                 ph="Observação — ex.: nistagmo horizontal no olhar extremo à esquerda" />
             </div>
           </Secao>
+        </div>
+      )}
+
+      {sub === "cef" && (
+        <div className="space-y-3">
+          <Secao titulo="Exame cefaliátrico"
+            nota="Palpação dos pontos pericranianos. Fica fora do texto do exame enquanto não for marcado como realizado.">
+            <EscolhaUnica value={S.cefFeito ? "Realizado" : "Não realizado"}
+              onChange={(v) => up({ cefFeito: v === "Realizado" })}
+              opts={["Não realizado", "Realizado"]} normal="Não realizado" grid />
+          </Secao>
+
+          {S.cefFeito && (
+            <>
+              <ResultBar title="Sensibilidade pericraniana" value={`${tts}`} suffix="/42"
+                tone={tts === 0 ? "teal" : "amber"}
+                note="Soma dos sete músculos pericranianos da ICHD-3, de cada lado, de 0 a 3. A classificação não fixa um ponto de corte: o subtipo com sensibilidade pericraniana depende do aumento à palpação." />
+
+              <Secao titulo="Onde dói"
+                nota="Cada toque no ponto avança a nota: 0 → 1 → 2 → 3 → 0. Os pontos de contorno tracejado não entram no escore da ICHD-3. Os lados são sempre os do paciente.">
+                <Legenda itens={cefLegenda} />
+                {/* uma vista de cada vez, para o desenho ocupar a largura toda */}
+                <div className="flex gap-1.5 mb-2 overflow-x-auto pb-0.5">
+                  {cefVistas.map(([k, lb]) => (
+                    <button key={k} onClick={() => setCefVista(k)}
+                      className={"px-3 py-1.5 rounded-lg text-[12px] font-semibold whitespace-nowrap border transition-colors " +
+                        (cefVista === k ? "bg-teal-600 border-teal-600 text-white" : "bg-white border-slate-200 text-slate-600 hover:border-teal-300")}>
+                      {lb}
+                    </button>
+                  ))}
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-2">
+                  <CabecaFig vista={cefVista} valores={S.cefPal} onPonto={cicloPonto} />
+                </div>
+                <div className="mt-2 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-[12px] text-slate-600">
+                  {cefFoco
+                    ? <><b className="text-slate-800">{nomePonto(cefFoco)}</b> — {cefGraus[S.cefPal[cefFoco] || 0]}</>
+                    : "Toque num ponto para ver qual é e graduar a dor."}
+                </div>
+                <div className="flex items-center justify-between gap-2 mt-2">
+                  <span className="text-[11px] text-slate-500">
+                    {cefDoloridos.length ? `${cefDoloridos.length} ponto(s) doloroso(s)` : "Nenhum ponto doloroso"}
+                  </span>
+                  <button onClick={zeraCef}
+                    className="px-2.5 py-1 rounded-lg text-[12px] font-semibold border border-slate-200 text-slate-600 hover:border-teal-300">
+                    Limpar a palpação
+                  </button>
+                </div>
+              </Secao>
+
+              <Secao titulo="Ponto a ponto"
+                nota="Os sete marcados com ponto são os da ICHD-3 e somam o escore; os demais são do exame da cefaleia e ficam de fora dele.">
+                {cefPontos.map((pt) => (
+                  <ParLados key={pt.k} nome={pt.lab}
+                    lab={<>{pt.lab}{pt.tts && <span className="text-teal-600 font-bold"> •</span>}</>}
+                    opts={n0a3} normal={0}
+                    vd={S.cefPal[`${pt.k}-d`]} ve={S.cefPal[`${pt.k}-e`]}
+                    onD={(v) => setPonto(`${pt.k}-d`, v)} onE={(v) => setPonto(`${pt.k}-e`, v)} />
+                ))}
+              </Secao>
+
+              {cefDoloridos.length > 0 && (
+                <Secao titulo="Reproduz a cefaleia habitual?"
+                  nota="Marque os pontos cuja palpação despertou a mesma dor de que o paciente se queixa — é o que separa um ponto apenas sensível de um ponto relevante.">
+                  <div className="grid sm:grid-cols-2 gap-1.5">
+                    {cefDoloridos.map((k) => {
+                      const pt = cefPontos.find((x) => k.startsWith(`${x.k}-`));
+                      const lado = k.endsWith("-d") ? "D" : "E";
+                      return (
+                        <CheckChip key={k} checked={!!S.cefRepro[k]} onToggle={() => toggleRepro(k)}>
+                          {`${pt.lab} ${lado} (${S.cefPal[k]}/3)`}
+                        </CheckChip>
+                      );
+                    })}
+                  </div>
+                </Secao>
+              )}
+
+              <Secao titulo="Artéria temporal superficial"
+                nota="Palpe à frente do trago e no trajeto sobre a têmpora, comparando os dois lados.">
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Direita</div>
+                    <EscolhaUnica value={S.cefArtD} onChange={(v) => up({ cefArtD: v })} opts={cefArteria} normal="Normal" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Esquerda</div>
+                    <EscolhaUnica value={S.cefArtE} onChange={(v) => up({ cefArtE: v })} opts={cefArteria} normal="Normal" />
+                  </div>
+                </div>
+                {artAlterada && (
+                  <div className="mt-2 flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5">
+                    <AlertTriangle size={15} className="shrink-0 text-amber-600 mt-0.5" />
+                    <p className="text-[12px] text-amber-900 leading-relaxed">
+                      Artéria temporal alterada em paciente acima de 50 anos levanta arterite de células gigantes —
+                      vale provas de atividade inflamatória e avaliação de urgência pelo risco visual.
+                    </p>
+                  </div>
+                )}
+              </Secao>
+
+              <Secao titulo="Observação">
+                <CampoTexto value={S.cefObs} onChange={(v) => up({ cefObs: v })} rows={2}
+                  ph="Ex.: estalido e desvio mandibular à abertura, dor à mobilização cervical, sem rigidez de nuca" />
+              </Secao>
+            </>
+          )}
         </div>
       )}
 
